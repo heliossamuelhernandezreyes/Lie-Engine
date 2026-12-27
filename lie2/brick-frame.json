@@ -1,0 +1,50 @@
+{
+  "master": "scanned_brick",
+  "source_to_lie": [
+    [
+      -0.9967167026217053,
+      -0.07693761687478753,
+      -0.0252273229761564
+    ],
+    [
+      0.0,
+      -0.31157157665907803,
+      0.9502226858048463
+    ],
+    [
+      -0.08096798574075376,
+      0.9471028221517472,
+      0.3105485945182822
+    ]
+  ],
+  "meters_per_source_unit": 0.000941077262956484,
+  "source_pivot": [
+    1.090966586058244,
+    -35.15876378579669,
+    42.71464275154624
+  ],
+  "material_zone": 3,
+  "source_material_policy": "preserve_source",
+  "optical_material": {
+    "metallic": 0.0,
+    "transmission": 0.0,
+    "ior": 1.5,
+    "roughness_origin": "source_factor"
+  },
+  "frame_recipe": {
+    "source_front": "+Y",
+    "source_up": "+Z",
+    "source_right": "-X",
+    "front_selection": "normal.z > .85, position.z > .02 m, abs(position.x) < .08 m after authored initial rotation",
+    "front_points": 5638,
+    "proper_rotation_determinant": 0.9999999999999993,
+    "planarity_ratio": 0.047503561166711054
+  },
+  "material_provenance": {
+    "color": "original glTF COLOR_0 linear vertex RGB; no photographic UV atlas supplied",
+    "roughness": 0.6,
+    "ior": "authored opaque dielectric assumption; not measured",
+    "normal": "source triangle geometry",
+    "source_color_delighted_or_measured_albedo": false
+  }
+}
