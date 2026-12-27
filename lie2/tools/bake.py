@@ -139,7 +139,7 @@ def bake(scan, dest):
         shell,grid = cage(k,extent)
         write_mesh(bank/f'surface-{level}.bin',shell,grid)
         points,tri = fast_simplification.simplify(welded.copy(),indices.copy(),target_count=len(grid))
-        if len(tri) > len(grid)*1.2+2:
+        if len(tri) != len(grid):
             raise ValueError(f'QEM failed at {k}, got {len(tri)}')
         write_mesh(bank/f'mesh-{level}.bin',points,tri[:,::-1])
         rows.append(dict(level=level,segments=k,surface=len(grid),mesh=len(tri)))

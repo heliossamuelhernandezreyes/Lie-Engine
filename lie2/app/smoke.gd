@@ -115,6 +115,7 @@ func run() -> void:
     var saved := w.snapshot()
     await lab.run_series(true,4,3)
     check(lab.latest.complete and lab.latest.blocks.size()==16,"finished trial")
+    check(lab.latest.screen_hz==null or is_finite(lab.latest.screen_hz),"finite refresh metadata")
     check(w.snapshot()==saved,"camera, light and method restored")
     for row in lab.latest.blocks:
         var first: Dictionary = lab.latest.blocks[row.scenario*4]
@@ -123,6 +124,7 @@ func run() -> void:
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
     check(stats.n==4 and stats.p50_ms==5 and stats.p95_ms==9,"percentiles")
     await wait_frames()
+    check(lab.ui.dialog.size.y<root.get_visible_rect().size.y,"results fit display")
     root.get_texture().get_image().save_png(destination.path_join("summary.png"))
     lab.ui.dialog.hide()
     check(lab.command("scene",2),"select building")

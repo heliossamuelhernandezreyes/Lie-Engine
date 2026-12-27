@@ -148,12 +148,17 @@ func setup(controller, frame: TextureRect) -> void:
     action("Resultados","results",0,196,613,170,50)
     dialog.title="Lie Engine 2   /   Resultados"
     dialog.ok_button_text="Cerrar"
-    dialog.add_button("Guardar JSON",true,"save")
-    dialog.add_button("Copiar",true,"copy")
+    var save := dialog.add_button("Guardar JSON",true,"save")
+    var copy := dialog.add_button("Copiar JSON",true,"copy")
+    for btn in [dialog.get_ok_button(),save,copy]:
+        btn.custom_minimum_size=Vector2(140,46)
+        paint(btn,MINT if btn==save else CHIP)
     dialog.custom_action.connect(on_result)
-    dialog.get_label().add_theme_font_size_override("font_size",17)
+    dialog.get_label().add_theme_font_size_override("font_size",16)
     dialog.get_label().add_theme_color_override("font_color",WHITE)
-    dialog.add_theme_stylebox_override("panel",panel_style(PANEL,8))
+    var backdrop := panel_style(PANEL,8)
+    backdrop.set_content_margin_all(14)
+    dialog.add_theme_stylebox_override("panel",backdrop)
     add_child(dialog)
     save_dialog.title="Guardar medición"
     save_dialog.access=FileDialog.ACCESS_FILESYSTEM
@@ -196,14 +201,17 @@ func sync() -> void:
     telemetry()
 
 func telemetry() -> void:
-    fps.text="%d FPS" % Engine.get_frames_per_second()
+    fps.text="A / B" if lab.busy else ("%d FPS" % Engine.get_frames_per_second() if Time.get_ticks_msec()>1200 and Engine.get_frames_per_second()>1 else "— FPS")
     pixel.text="%d × %d" % [lab.view.size.x,lab.view.size.y]
-    tris.text="%s triángulos  ·  %d grupos" % [str(lab.world.triangles),lab.world.groups.size()]
+    var n: int = lab.world.groups.size()
+    tris.text="%d triángulos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
     detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
     if lab.busy:
         detail.text="Midiendo tiempos por cuadro"
+        tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
+    file_name="Lie-Engine-2-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 
@@ -211,6 +219,7 @@ func on_result(id: StringName) -> void:
     if id=="copy":
         DisplayServer.clipboard_set(JSON.stringify(lab.latest))
         progress.text="JSON copiado"
+        dialog.hide()
     elif id=="save":
         dialog.hide()
         save_dialog.current_file=file_name

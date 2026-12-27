@@ -39,7 +39,7 @@ func _ready() -> void:
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
     if FileAccess.file_exists("user://lie2-last.json"):
         var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie2-last.json"))
-        if previous is Dictionary and previous.get("schema")=="lie2-lab/1" and previous.get("complete")==true and previous.has_all(["size","summary","gpu","blocks"]):
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/1" and previous.get("complete")==true and previous.has_all(["size","summary","gpu","blocks","date_local"]):
             latest=previous
     ready_for_input = true
     ui.sync()
@@ -180,6 +180,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     var was_spinning := spinning
     spinning=false
     var output := Bench.report(view,world.bank.manifest,events,warm)
+    output.original_loaded=world.bank.meshes.has("source")
     var scenes := [0,1,2,3] if all_scenes else [world.scenario]
     ui.sync()
     var rid := view.get_viewport_rid()
