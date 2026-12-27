@@ -26,12 +26,12 @@ jobs:
       - name: Build locked scan and compare geometry
         run: |
           set -eo pipefail
-          mkdir evidence
+          mkdir lie2-output
           python -m pip install -r lie2/requirements.txt
           curl -fLsS --retry 3 --max-time 120 -o /tmp/brick.glb https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/6077f6801089403993f6a6612ff5739a.glb
-          python lie2/tools/bake.py /tmp/brick.glb /tmp/lie2 | tee evidence/build.log
-          cp /tmp/lie2/bank/capture.json evidence/
-          python lie2/tests/geometry.py /tmp/lie2/bank evidence/geometry.json
+          python lie2/tools/bake.py /tmp/brick.glb /tmp/lie2 | tee lie2-output/build.log
+          cp /tmp/lie2/bank/capture.json lie2-output/
+          python lie2/tests/geometry.py /tmp/lie2/bank lie2-output/geometry.json
       - name: Render original, radial and decimated mesh with Godot Mobile
         if: hashFiles('lie2/app/smoke.gd') != ''
         run: |
@@ -43,13 +43,13 @@ jobs:
           unzip -q /tmp/engine.zip -d /tmp/engine
           godot=/tmp/engine/Godot_v4.7.2-stable_linux.x86_64
           chmod +x "$godot"
-          "$godot" --headless --path /tmp/lie2 --editor --import --quit 2>&1 | tee evidence/import.log
-          export LIE2_EVIDENCE="$PWD/evidence"
-          timeout 420 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee evidence/vulkan.log
-          test -s evidence/smoke.json
-          if grep -E 'ERROR:|SCRIPT ERROR|SHADER ERROR|leaked at exit' evidence/*.log; then exit 1; fi
+          "$godot" --headless --path /tmp/lie2 --editor --import --quit 2>&1 | tee lie2-output/import.log
+          export LIE2_EVIDENCE="$PWD/lie2-output"
+          timeout 420 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee lie2-output/vulkan.log
+          test -s lie2-output/smoke.json
+          if grep -E 'ERROR:|SCRIPT ERROR|SHADER ERROR|leaked at exit' lie2-output/*.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lie2-evidence
-          path: evidence/
+          path: lie2-output/
