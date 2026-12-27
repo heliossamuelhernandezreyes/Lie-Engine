@@ -1,10 +1,23 @@
 extends Control
 
 const World = preload("res://world.gd")
+const Bench = preload("res://bench.gd")
+const Panels = preload("res://panels.gd")
+const METHODS := ["surface","mesh","source"]
+const WIDTHS := [640,960,1280]
+const NAMES := ["Ladrillo","Muro","Edificio","Distrito"]
 var world := World.new()
 var view := SubViewport.new()
 var frame := TextureRect.new()
+var ui := Panels.new()
 var ready_for_input := false
+var busy := false
+var cancel := false
+var latest := {}
+var spinning := false
+var fingers := {}
+var drag_button := 0
+var refresh := 0.0
 
 func _ready() -> void:
     view.size = Vector2i(960,600)
@@ -21,7 +34,208 @@ func _ready() -> void:
     frame.texture = view.get_texture()
     frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-    add_child(frame)
-    frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    add_child(ui)
+    ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
+    if FileAccess.file_exists("user://lie2-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie2-last.json"))
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/1" and previous.get("complete")==true and previous.has_all(["size","summary","gpu","blocks"]):
+            latest=previous
     ready_for_input = true
+    ui.sync()
+    ui.telemetry()
+
+func clear_gestures() -> void:
+    fingers.clear()
+    drag_button = 0
+
+func command(op: String, value=0) -> bool:
+    if not ready_for_input:
+        return false
+    if busy:
+        if op=="stop":
+            cancel = true
+            return true
+        return false
+    match op:
+        "scene":
+            if not value is int or value<0 or value>=4:
+                return false
+            clear_gestures()
+            if not world.build(value):
+                return false
+        "mode":
+            if value not in METHODS or not world.set_method(value):
+                return false
+        "resolution":
+            if value not in WIDTHS:
+                return false
+            view.size = Vector2i(value,int(value)*5/8)
+            world.draw_height = view.size.y
+            world.update_view(true)
+        "light":
+            if (not value is float and not value is int) or not is_finite(value) or absf(value)>180:
+                return false
+            world.set_light(value)
+        "reset":
+            spinning = false
+            clear_gestures()
+            world.home()
+        "spin":
+            spinning = not spinning
+        "compare","all":
+            run_series(op=="all")
+        "results":
+            if latest.is_empty():
+                return false
+            ui.present(latest)
+        _:
+            return false
+    ui.sync()
+    return true
+
+func _process(delta: float) -> void:
+    if not ready_for_input or busy:
+        return
+    if spinning:
+        world.yaw += 15.0*minf(delta,0.1)
+        world.update_view()
+    refresh += delta
+    if refresh>0.25:
+        refresh=0
+        ui.telemetry()
+
+func _notification(what: int) -> void:
+    if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:
+        clear_gestures()
+        if busy:
+            cancel = true
+
+func _input(event: InputEvent) -> void:
+    if not ready_for_input or busy or ui.dialog.visible or ui.save_dialog.visible:
+        return
+    var rect := frame.get_global_rect()
+    if event is InputEventScreenTouch:
+        if not event.pressed:
+            fingers.erase(event.index)
+        elif rect.has_point(event.position):
+            fingers[event.index] = event.position
+            if event.double_tap:
+                command("reset")
+    elif event is InputEventScreenDrag and fingers.has(event.index):
+        var old: Vector2 = fingers[event.index]
+        fingers[event.index] = event.position
+        if fingers.size()==1:
+            orbit(event.position-old)
+        elif fingers.size()==2:
+            var ids := fingers.keys()
+            var other: Vector2 = fingers[ids[1] if ids[0]==event.index else ids[0]]
+            var dist: float = event.position.distance_to(other)
+            if dist>8 and old.distance_to(other)>8:
+                world.distance *= old.distance_to(other)/dist
+                pan((event.position-old)*0.5)
+    elif event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION:
+        if not event.pressed:
+            drag_button=0
+        elif rect.has_point(event.position):
+            if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+                world.distance *= 0.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/0.88
+                world.update_view()
+            elif event.double_click:
+                command("reset")
+            else:
+                drag_button=event.button_index
+    elif event is InputEventMouseMotion and event.device!=InputEvent.DEVICE_ID_EMULATION:
+        if drag_button==MOUSE_BUTTON_LEFT:
+            orbit(event.relative)
+        elif drag_button in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]:
+            pan(event.relative)
+    elif event is InputEventKey and event.pressed and not event.echo:
+        match event.keycode:
+            KEY_R: command("reset")
+            KEY_SPACE: command("spin")
+            KEY_TAB: command("mode","surface" if world.mode!="surface" else "mesh")
+
+func orbit(motion: Vector2) -> void:
+    if spinning:
+        spinning = false
+        ui.sync()
+    world.yaw -= motion.x*0.32
+    world.pitch += motion.y*0.28
+    world.update_view()
+
+func pan(motion: Vector2) -> void:
+    var units := world.distance*2*tan(deg_to_rad(world.camera.fov)*0.5)/maxf(1.0,minf(frame.size.y,frame.size.x/1.6))
+    var base := world.camera.basis
+    world.focus += (base.y*motion.y-base.x*motion.x)*units
+    world.update_view()
+
+func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
+    if busy or events<2 or warm<2:
+        return
+    busy=true
+    cancel=false
+    clear_gestures()
+    var saved := world.snapshot()
+    var was_spinning := spinning
+    spinning=false
+    var output := Bench.report(view,world.bank.manifest,events,warm)
+    var scenes := [0,1,2,3] if all_scenes else [world.scenario]
+    ui.sync()
+    var rid := view.get_viewport_rid()
+    for scene in scenes:
+        if cancel:
+            break
+        if world.scenario!=scene:
+            world.build(scene)
+        for block in Bench.ORDER.size():
+            world.home()
+            world.set_method(Bench.ORDER[block])
+            if cancel:
+                break
+            ui.sync()
+            ui.progress.text = "%s   ·   %s   ·   %d / 4" % [NAMES[scene],("Lie 2" if world.mode=="surface" else "Malla"),block+1]
+            var start := world.snapshot()
+            var row := {"scenario":scene,"mode":world.mode,"block":block+1,"start":start,
+                "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[]}
+            for i in warm:
+                Bench.move(world,i-warm,events,start.yaw,start.distance)
+                await RenderingServer.frame_post_draw
+                if cancel:
+                    break
+            row.memory_before = Bench.memory()
+            var last := Time.get_ticks_usec()
+            for i in events:
+                if cancel:
+                    break
+                Bench.move(world,i,events,start.yaw,start.distance)
+                await RenderingServer.frame_post_draw
+                var now := Time.get_ticks_usec()
+                row.frame_ms.append((now-last)/1000.0)
+                last=now
+                var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+                var cpu := RenderingServer.viewport_get_measured_render_time_cpu(rid)
+                row.viewport_gpu_ms.append(gpu if gpu>0 and is_finite(gpu) else null)
+                row.viewport_cpu_ms.append(cpu if cpu>0 and is_finite(cpu) else null)
+                row.logical_triangles.append(world.triangles)
+            row.memory_after = Bench.memory()
+            output.blocks.append(row)
+        if cancel:
+            break
+        output.summary.append({"title":NAMES[scene],"count":World.COUNTS[scene],
+                "surface":Bench.aggregate(output.blocks,scene,"surface"),
+                "mesh":Bench.aggregate(output.blocks,scene,"mesh")})
+    world.restore(saved)
+    spinning=was_spinning
+    busy=false
+    output.complete=not cancel
+    if not cancel:
+        latest=output
+        var file := FileAccess.open("user://lie2-last.json",FileAccess.WRITE)
+        if file:
+            file.store_string(JSON.stringify(latest,"  "))
+            file.close()
+        ui.present(latest)
+    ui.progress.text="Prueba cancelada" if cancel else "Comparación completa"
+    ui.sync()
+    ui.telemetry()

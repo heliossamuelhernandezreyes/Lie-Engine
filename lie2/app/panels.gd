@@ -1,0 +1,227 @@
+extends Control
+
+const INK := Color("#0b161e")
+const PANEL := Color("#11232e")
+const CHIP := Color("#203743")
+const WHITE := Color("#eef5f5")
+const MUTED := Color("#a4bfc9")
+const MINT := Color("#90ebcd")
+const AMBER := Color("#ffae7c")
+const SIDE := 384.0
+var lab
+var rail := Panel.new()
+var progress := Label.new()
+var fps := Label.new()
+var tris := Label.new()
+var pixel := Label.new()
+var angle := Label.new()
+var detail := Label.new()
+var lamp := HSlider.new()
+var buttons := []
+var dialog := AcceptDialog.new()
+var save_dialog := FileDialog.new()
+var stage := Control.new()
+var header := HBoxContainer.new()
+var foot := HBoxContainer.new()
+var file_name := "Lie-Engine-2.json"
+
+func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
+    var box := StyleBoxFlat.new()
+    box.bg_color = bg
+    box.set_corner_radius_all(r)
+    box.border_color = border
+    box.set_border_width_all(1)
+    return box
+
+func put(parent: Node, obj: Control, x: float, y: float, w: float, h: float) -> void:
+    parent.add_child(obj)
+    obj.position=Vector2(x,y)
+    obj.size=Vector2(w,h)
+
+func format_label(item: Label, title: String, font: int, color: Color) -> Label:
+    item.text = title
+    item.add_theme_color_override("font_color",color)
+    item.add_theme_font_size_override("font_size",font)
+    item.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    item.mouse_filter=MOUSE_FILTER_IGNORE
+    return item
+
+func label(title: String, font: int, color: Color, x: int, y: int, w: int, h: int=28) -> void:
+    put(rail,format_label(Label.new(),title,font,color),x,y,w,h)
+
+func action(title: String, op: String, value, x: int, y: int, w: int, h: int=48) -> void:
+    var btn := Button.new()
+    btn.text=title
+    btn.focus_mode=FOCUS_NONE
+    btn.add_theme_font_size_override("font_size",17)
+    btn.add_theme_stylebox_override("disabled",panel_style(Color("#182c36")))
+    btn.add_theme_color_override("font_disabled_color",Color("#607985"))
+    btn.pressed.connect(func(): lab.command("stop" if op=="compare" and lab.busy else op,value))
+    put(rail,btn,x,y,w,h)
+    buttons.append([btn,op,value])
+
+func paint(btn: Button, accent: Color) -> void:
+    var ink := INK if accent!=CHIP else WHITE
+    btn.add_theme_stylebox_override("normal",panel_style(accent))
+    btn.add_theme_stylebox_override("hover",panel_style(accent.lightened(0.1)))
+    btn.add_theme_stylebox_override("pressed",panel_style(accent.darkened(0.14)))
+    for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color"]:
+        btn.add_theme_color_override(state,ink)
+
+func setup(controller, frame: TextureRect) -> void:
+    lab=controller
+    set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    var base := ColorRect.new()
+    base.color=INK
+    add_child(base)
+    base.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    add_child(stage)
+    var behind := TextureRect.new()
+    var glow := GradientTexture2D.new()
+    glow.gradient = Gradient.new()
+    glow.gradient.colors = PackedColorArray([Color("#345060"),Color("#172a36"),Color("#10202b")])
+    glow.gradient.offsets = PackedFloat32Array([0,0.66,1])
+    glow.fill = GradientTexture2D.FILL_RADIAL
+    glow.fill_from = Vector2(0.50,0.43)
+    glow.fill_to = Vector2(1.05,1.02)
+    glow.width=512
+    glow.height=320
+    behind.texture=glow
+    behind.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+    stage.add_child(behind)
+    behind.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    stage.add_child(frame)
+    frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+    frame.mouse_filter=MOUSE_FILTER_IGNORE
+    add_child(header)
+    header.add_theme_constant_override("separation",16)
+    var mark := TextureRect.new()
+    mark.texture=preload("res://icon.svg")
+    mark.custom_minimum_size=Vector2(48,48)
+    mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+    mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+    header.add_child(mark)
+    header.add_child(format_label(Label.new(),"Lie Engine 2",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  01",15,AMBER))
+    header.add_spacer(false)
+    header.add_child(format_label(pixel,"",17,MUTED))
+    header.add_child(format_label(fps,"",21,MINT))
+    add_child(foot)
+    foot.add_theme_constant_override("separation",16)
+    foot.add_child(format_label(tris,"",17,WHITE))
+    foot.add_spacer(false)
+    foot.add_child(format_label(detail,"",16,MUTED))
+    add_child(rail)
+    rail.add_theme_stylebox_override("panel",panel_style(PANEL,15))
+    label("ESCENA",15,MUTED,18,12,230)
+    for i in 4:
+        action(["Ladrillo  ·  1","Muro  ·  200","Edificio  ·  1 000","Distrito  ·  10 000"][i],
+            "scene",i,18+178*(i%2),46+55*(i/2),170)
+    label("SUPERFICIE",15,MUTED,18,160,240)
+    for i in 3:
+        action(["Lie 2","Malla","Original"][i],"mode",lab.METHODS[i],18+118*i,193,112)
+    label("RESOLUCIÓN DEL VISOR",15,MUTED,18,254,320)
+    for i in 3:
+        action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,287,112)
+    label("DIRECCIÓN DE LA LUZ",15,MUTED,18,348,250)
+    put(rail,format_label(angle,"",18,AMBER),282,348,82,28)
+    angle.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+    lamp.min_value=-180
+    lamp.max_value=180
+    lamp.step=1
+    lamp.add_theme_stylebox_override("slider",panel_style(CHIP,4))
+    lamp.get_theme_stylebox("slider").content_margin_top=4
+    lamp.get_theme_stylebox("slider").content_margin_bottom=4
+    for t in ["grabber_area","grabber_area_highlight"]:
+        lamp.add_theme_stylebox_override(t,panel_style(AMBER,4))
+    lamp.value_changed.connect(func(v): lab.command("light",v))
+    put(rail,lamp,22,379,340,49)
+    action("Giro continuo","spin",0,18,431,170)
+    action("Centrar","reset",0,196,431,170)
+    var line := ColorRect.new()
+    line.color=CHIP
+    put(rail,line,18,498,348,1)
+    put(rail,format_label(progress,"Lie 2 y malla  ·  misma cámara",16,MUTED),18,509,348,29)
+    progress.clip_text=true
+    action("Comparar escena","compare",0,18,548,348,54)
+    action("Medir las 4","all",0,18,613,170,50)
+    action("Resultados","results",0,196,613,170,50)
+    dialog.title="Lie Engine 2   /   Resultados"
+    dialog.ok_button_text="Cerrar"
+    dialog.add_button("Guardar JSON",true,"save")
+    dialog.add_button("Copiar",true,"copy")
+    dialog.custom_action.connect(on_result)
+    dialog.get_label().add_theme_font_size_override("font_size",17)
+    dialog.get_label().add_theme_color_override("font_color",WHITE)
+    dialog.add_theme_stylebox_override("panel",panel_style(PANEL,8))
+    add_child(dialog)
+    save_dialog.title="Guardar medición"
+    save_dialog.access=FileDialog.ACCESS_FILESYSTEM
+    save_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+    save_dialog.filters=PackedStringArray(["*.json ; JSON"])
+    save_dialog.use_native_dialog=true
+    save_dialog.file_selected.connect(write_result)
+    add_child(save_dialog)
+    resized.connect(arrange)
+    arrange()
+
+func arrange() -> void:
+    var left := size.x-SIDE-56
+    var height := minf(left/1.6,size.y-152.0)
+    var width := height*1.6
+    stage.position=Vector2(24+(left-width)*0.5,(size.y-height)*0.5+4)
+    stage.size=Vector2(width,height)
+    header.position=Vector2(24,14)
+    header.size=Vector2(left,50)
+    foot.position=Vector2(24,size.y-60)
+    foot.size=Vector2(left,42)
+    rail.position=Vector2(size.x-SIDE-16,(size.y-682)*0.5)
+    rail.size=Vector2(SIDE,682)
+
+func sync() -> void:
+    var w=lab.world
+    for item in buttons:
+        var b: Button=item[0]
+        var op: String=item[1]
+        var v=item[2]
+        var active: bool = ((op=="scene" and w.scenario==v) or (op=="mode" and w.mode==v) or
+            (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
+        b.disabled=(lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty())
+        if op=="compare":
+            b.text="Detener prueba" if lab.busy else "Comparar escena"
+        paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
+    lamp.editable=not lab.busy
+    lamp.set_value_no_signal(w.light_angle)
+    angle.text="%d°" % roundi(w.light_angle)
+    telemetry()
+
+func telemetry() -> void:
+    fps.text="%d FPS" % Engine.get_frames_per_second()
+    pixel.text="%d × %d" % [lab.view.size.x,lab.view.size.y]
+    tris.text="%s triángulos  ·  %d grupos" % [str(lab.world.triangles),lab.world.groups.size()]
+    detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
+    if lab.busy:
+        detail.text="Midiendo tiempos por cuadro"
+
+func present(result: Dictionary) -> void:
+    dialog.dialog_text=lab.Bench.describe(result)
+    dialog.popup_centered()
+
+func on_result(id: StringName) -> void:
+    if id=="copy":
+        DisplayServer.clipboard_set(JSON.stringify(lab.latest))
+        progress.text="JSON copiado"
+    elif id=="save":
+        dialog.hide()
+        save_dialog.current_file=file_name
+        save_dialog.popup_file_dialog()
+
+func write_result(path: String) -> void:
+    var file := FileAccess.open(path,FileAccess.WRITE)
+    if not file:
+        progress.text="No se pudo guardar. Usa Copiar."
+        return
+    file.store_string(JSON.stringify(lab.latest,"  "))
+    file.flush()
+    progress.text="JSON guardado" if file.get_error()==OK else "Error al guardar. Usa Copiar."
+    file.close()

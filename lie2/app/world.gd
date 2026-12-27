@@ -35,14 +35,15 @@ func initialize() -> bool:
     env.background_color = Color("#172633")
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color("#d6e6ff")
-    env.ambient_light_energy = 0.48
+    env.ambient_light_energy = 0.40
     env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure = 0.64
     camera.environment = env
     camera.fov = 45.0
     add_child(camera)
     camera.make_current()
     key.light_color = Color("#ffe6cd")
-    key.light_energy = 1.65
+    key.light_energy = 1.30
     key.shadow_enabled = true
     key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
     key.shadow_bias = 0.045
@@ -50,7 +51,7 @@ func initialize() -> bool:
     add_child(key)
     add_child(fill)
     fill.light_color = Color("#c0defa")
-    fill.light_energy = 0.58
+    fill.light_energy = 0.34
     fill.rotation_degrees = Vector3(-20,135,0)
     add_child(stage_floor)
     var plane := PlaneMesh.new()
@@ -101,7 +102,9 @@ func build(index: int) -> bool:
                             continue
                         if side%2==1 and col>=3 and col<=6 and row>=10 and row<16:
                             continue
-                        var p := Vector3((col-4.5)*DX,(row+0.5)*DY,(10.0*DX+DZ)*0.5)
+                        # Alternate the end that closes the corner at every course.
+                        var stagger := 0.5*DZ if row%2 else -0.5*DZ
+                        var p := Vector3((col-4.5)*DX+stagger,(row+0.5)*DY,5.0*DX)
                         place(blocks,building*100+side*10+int(row/7),origin+rotate_side*p,angle,id+1000*building)
                         id += 1
             assert(id == 1000)
