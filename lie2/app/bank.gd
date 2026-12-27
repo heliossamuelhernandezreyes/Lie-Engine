@@ -1,0 +1,101 @@
+extends RefCounted
+
+const ROOT := "res://bank/"
+const EXPECTED := "b55b9d584fcfa6d7baf9e1d815c02578d91e092efc4cf88a47c23bbee643031b"
+const RADIAL := preload("res://radial.gdshader")
+const SOURCE := preload("res://source.gdshader")
+var manifest: Dictionary
+var extent: Vector3
+var meshes := {}
+var materials := {}
+var fault := ""
+
+func read_verified(name: String) -> PackedByteArray:
+    var bytes := FileAccess.get_file_as_bytes(ROOT + name)
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA256)
+    if not bytes.is_empty():
+        hash.update(bytes)
+    if bytes.size() != int(manifest.bytes.get(name, -1)) or hash.finish().hex_encode() != manifest.sha256.get(name, ""):
+        fault = "No se pudo verificar " + name
+        return PackedByteArray()
+    return bytes
+
+func cube(prefix: String, depth: bool) -> Cubemap:
+    var layers: Array[Image] = []
+    var n := int(manifest.resolution)
+    for face in 6:
+        var data := read_verified("%s-%d.bin" % [prefix, face])
+        if not fault.is_empty():
+            return null
+        var img := Image.create_from_data(n, n, false, Image.FORMAT_RH if depth else Image.FORMAT_RGBA8, data)
+        if not depth:
+            img.generate_mipmaps()
+        layers.append(img)
+    var result := Cubemap.new()
+    if result.create_from_images(layers) != OK:
+        fault = "No se pudo crear el mapa de " + prefix
+        return null
+    return result
+
+func start() -> bool:
+    var record = JSON.parse_string(FileAccess.get_file_as_string(ROOT + "capture.json"))
+    if not record is Dictionary or record.get("schema") != "lie2.radial.v1" or record.get("scan_sha256") != EXPECTED:
+        fault = "Falta el banco del escaneo original."
+        return false
+    manifest = record
+    extent = Vector3(record.extents[0], record.extents[1], record.extents[2])
+    var color := cube("rgb", false)
+    var normals := cube("normal", false)
+    var radius := cube("radial", true)
+    if not fault.is_empty():
+        return false
+    for method in ["surface", "mesh"]:
+        var mat := ShaderMaterial.new()
+        mat.shader = RADIAL
+        mat.set_shader_parameter("pigment", color)
+        mat.set_shader_parameter("shape_normal", normals)
+        mat.set_shader_parameter("radius_map", radius)
+        mat.set_shader_parameter("half_extent", extent)
+        mat.set_shader_parameter("reconstruct", method == "surface")
+        materials[method] = mat
+        for level in 7:
+            var key := "%s-%d" % [method,level]
+            meshes[key] = load_geometry(key, mat)
+            if not fault.is_empty():
+                return false
+    return true
+
+func load_geometry(key: String, mat: ShaderMaterial) -> ArrayMesh:
+    var bytes := read_verified(key + ".bin")
+    if bytes.size() < 16 or bytes.decode_u32(0) != 0x3245494c:
+        fault = "Cabecera inválida en " + key
+        return null
+    var n := bytes.decode_u32(4)
+    var count := bytes.decode_u32(8)
+    var original := key == "source"
+    if n == 0 or count == 0 or bytes.decode_u32(12) != int(original) or bytes.size() != 16 + (n+count)*12 + (28*n if original else 0):
+        fault = "Tamaño inválido en " + key
+        return null
+    var a := []
+    a.resize(Mesh.ARRAY_MAX)
+    var end := 16+n*12
+    a[Mesh.ARRAY_VERTEX] = bytes.slice(16,end).to_vector3_array()
+    a[Mesh.ARRAY_INDEX] = bytes.slice(end,end+count*12).to_int32_array()
+    end += count*12
+    if original:
+        a[Mesh.ARRAY_NORMAL] = bytes.slice(end,end+12*n).to_vector3_array()
+        a[Mesh.ARRAY_COLOR] = bytes.slice(end+12*n).to_color_array()
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+    mesh.surface_set_material(0,mat)
+    return mesh
+
+func get_mesh(mode: String, level: int) -> ArrayMesh:
+    if mode == "source":
+        if not meshes.has(mode):
+            var mat := ShaderMaterial.new()
+            mat.shader = SOURCE
+            meshes[mode] = load_geometry(mode,mat)
+        return meshes[mode]
+    return meshes["%s-%d" % [mode,level]]
