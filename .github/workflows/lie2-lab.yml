@@ -33,7 +33,6 @@ jobs:
           cp /tmp/lie2/bank/capture.json lie2-output/
           python lie2/tests/geometry.py /tmp/lie2/bank lie2-output/geometry.json
       - name: Render original, radial and decimated mesh with Godot Mobile
-        if: hashFiles('lie2/app/smoke.gd') != ''
         run: |
           set -eo pipefail
           sudo apt-get update -qq
@@ -47,6 +46,7 @@ jobs:
           export LIE2_EVIDENCE="$PWD/lie2-output"
           timeout 420 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee lie2-output/vulkan.log
           test -s lie2-output/smoke.json
+          python lie2/tools/analyze.py lie2-output/trial.json --manifest lie2-output/capture.json >lie2-output/analysis.json
           if grep -E 'ERROR:|SCRIPT ERROR|SHADER ERROR|leaked at exit' lie2-output/*.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
