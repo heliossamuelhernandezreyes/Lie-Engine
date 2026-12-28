@@ -2,8 +2,8 @@ extends RefCounted
 
 # Viewport timings can be delayed. Preserve the raw sequence and never turn
 # a missing timestamp into a zero. Intervals include scheduling and display waits.
-const ORDER := ["cube","surface","mesh","mesh","surface","cube"]
-const TITLES := {"cube":"Lie Cube","surface":"Lie 2","mesh":"Malla","source":"Original"}
+const ORDER := ["cube","photo","auto","auto","photo","cube"]
+const TITLES := {"cube":"Lab 02","photo":"Foto 1K","auto":"Auto","surface":"Lie 2","mesh":"Malla","source":"Original"}
 
 static func stats(series: Array) -> Dictionary:
     var values := []
@@ -26,18 +26,21 @@ static func aggregate(blocks: Array, scenario: int, method: String) -> Dictionar
             frame.append_array(block.frame_ms)
             gpu.append_array(block.viewport_gpu_ms)
             cpu.append_array(block.viewport_cpu_ms)
-    return {"frame":stats(frame),"gpu":stats(gpu),"cpu":stats(cpu)}
+    var elapsed := 0.0
+    for seconds_ms in frame:
+        elapsed += seconds_ms
+    return {"fps":1000.0*frame.size()/elapsed if elapsed>0 else null,"frame":stats(frame),"gpu":stats(gpu),"cpu":stats(cpu)}
 
 static func describe(result: Dictionary) -> String:
     var lines := PackedStringArray()
-    var routes := {"fixed":"Mi vista","close":"Cerca","overview":"General"}
+    var routes := {"macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
     lines.append("%s    ·    %d × %d    ·    %s" % [str(result.gpu).left(38),result.size[0],result.size[1],routes[result.route]])
-    lines.append("Tiempo por cuadro p50 / p95    ·    GPU del visor p50")
+    lines.append("FPS medios    ·    Cuadro p50 / p95    ·    GPU del visor p50")
     for group in result.summary:
         lines.append("%s   ·   %d %s" % [group.title,group.count,"pieza" if group.count==1 else "piezas"])
-        for mode in ["cube","surface","mesh"]:
+        for mode in ["cube","photo","auto"]:
             var row: Dictionary = group[mode]
-            var txt := "    %-10s    %.2f / %.2f ms" % [TITLES[mode],row.frame.p50_ms,row.frame.p95_ms]
+            var txt := "    %-10s    %.1f FPS    ·    %.2f / %.2f ms" % [TITLES[mode],row.fps,row.frame.p50_ms,row.frame.p95_ms]
             txt += "    GPU %.2f ms" % row.gpu.p50_ms if row.gpu.n>0 else "    GPU sin datos"
             lines.append(txt)
     return "\n".join(lines)
@@ -56,7 +59,7 @@ static func memory() -> Dictionary:
 
 static func report(view: SubViewport, manifest: Dictionary, count: int, warm: int) -> Dictionary:
     var hz := DisplayServer.screen_get_refresh_rate()
-    return {"schema":"lie2-lab/2","date_local":Time.get_datetime_string_from_system(),
+    return {"schema":"lie2-lab/3","date_local":Time.get_datetime_string_from_system(),
         "version":ProjectSettings.get_setting("application/config/version"),
         "engine":Engine.get_version_info().string,"system":OS.get_name(),"model":OS.get_model_name(),
         "gpu":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_current_rendering_driver_name(),

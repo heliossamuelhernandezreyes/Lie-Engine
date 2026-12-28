@@ -20,7 +20,7 @@ func run() -> void:
         printerr(w.bank.fault)
         quit(1)
         return
-    verify(w.mode=="cube","initial method")
+    verify(w.mode=="auto","initial method")
     verify(not lab.command("route","other"),"invalid path")
     verify(lab.command("light",74),"select lighting")
     var samples:=0
@@ -29,6 +29,11 @@ func run() -> void:
         for scene in 4:
             verify(lab.command("scene",scene),"scene")
             for route in Routes.IDS:
+                if route=="macro" and scene!=0:
+                    verify(not lab.command("route",route),"macro only for the single brick")
+                    continue
+                if route=="macro":
+                    verify(lab.command("route",route) and not lab.command("all"),"macro single scene")
                 verify(lab.command("route",route),"path")
                 if route=="fixed":
                     lab.orbit(Vector2(23,-14))
@@ -41,7 +46,7 @@ func run() -> void:
                     base=w.snapshot()
                 var cameras:=[]
                 var previous:=[]
-                for mode in ["cube","surface","mesh"]:
+                for mode in ["cube","photo","auto","surface","mesh"]:
                     verify(lab.command("mode",mode) and w.light_angle==74,"lighting")
                     var path:=[]
                     var counts:=[]
@@ -55,7 +60,7 @@ func run() -> void:
                     verify(cameras.is_empty() or path==cameras,"camera path equality")
                     cameras=path
                     verify((path[0]==path[12])==(route=="fixed"),"motion")
-                    if mode=="cube":
+                    if mode in w.Bank.PROXIES:
                         verify(counts.min()==12*w.COUNTS[scene] and counts.min()==counts.max(),"proxy budget")
                     if mode=="mesh":
                         verify(counts==previous,"same baseline LOD budget")

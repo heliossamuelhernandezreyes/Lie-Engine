@@ -4,7 +4,7 @@ const World = preload("res://world.gd")
 const Bench = preload("res://bench.gd")
 const Panels = preload("res://panels.gd")
 const Routes = preload("res://routes.gd")
-const METHODS := ["cube","surface","mesh","source"]
+const METHODS := ["cube","photo","auto","surface","mesh","source"]
 const WIDTHS := [640,960,1280]
 const NAMES := ["Ladrillo","Muro","Edificio","Distrito"]
 var world := World.new()
@@ -22,7 +22,8 @@ var drag_button := 0
 var refresh := 0.0
 
 func _ready() -> void:
-    view.size = Vector2i(960,600)
+    view.size = Vector2i(1280,800)
+    world.draw_height = 800
     view.own_world_3d = true
     view.transparent_bg = true
     view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -39,9 +40,9 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie21-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie21-last.json"))
-        if previous is Dictionary and previous.get("schema")=="lie2-lab/2" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local"]):
+    if FileAccess.file_exists("user://lie22-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie22-last.json"))
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/3" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local"]):
             latest=previous
     ready_for_input = true
     ui.sync()
@@ -55,7 +56,7 @@ func begin_route() -> void:
     var light:=world.light_angle
     world.home()
     world.set_light(light)
-    if route=="close":
+    if route in ["close","macro"]:
         Routes.apply(world,Routes.pose(world.scenario,route,0,40,world.snapshot()),true)
 
 func command(op: String, value=0) -> bool:
@@ -72,19 +73,21 @@ func command(op: String, value=0) -> bool:
                 return false
             clear_gestures()
             var light:=world.light_angle
+            if value!=0 and route=="macro":
+                route="close"
             if not world.build(value):
                 return false
             world.set_light(light)
             begin_route()
         "route":
-            if value not in Routes.IDS:
+            if value not in Routes.IDS or (value=="macro" and world.scenario!=0):
                 return false
             route=value
             spinning=false
             clear_gestures()
             if route!="fixed":
                 begin_route()
-            ui.progress.text="Cámara fija en esta escena" if route=="fixed" else "Mismo recorrido para los tres"
+            ui.progress.text="Cámara fija en esta escena" if route=="fixed" else "Lab 02, Foto y Auto con la misma luz"
         "mode":
             if value not in METHODS or not world.set_method(value):
                 return false
@@ -105,7 +108,7 @@ func command(op: String, value=0) -> bool:
         "spin":
             spinning = not spinning
         "compare","all":
-            if op=="all" and route=="fixed":
+            if op=="all" and route in ["fixed","macro"]:
                 return false
             run_series(op=="all")
         "results":
@@ -194,7 +197,7 @@ func pan(motion: Vector2) -> void:
     world.update_view()
 
 func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
-    if busy or events<2 or warm<2 or (all_scenes and route=="fixed"):
+    if busy or events<2 or warm<2 or (all_scenes and route in ["fixed","macro"]):
         return
     busy=true
     cancel=false
@@ -204,6 +207,8 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     spinning=false
     var output := Bench.report(view,world.bank.manifest,events,warm)
     output.route=route
+    output.photo_bank=world.bank.photographic.sha256
+    output.photo_resolution=world.bank.photographic.resolution
     output.original_loaded=world.bank.meshes.has("source")
     var scenes := [0,1,2,3] if all_scenes else [world.scenario]
     ui.sync()
@@ -266,15 +271,15 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
             break
         output.summary.append({"title":NAMES[scene],"count":World.COUNTS[scene],
                 "cube":Bench.aggregate(output.blocks,scene,"cube"),
-                "surface":Bench.aggregate(output.blocks,scene,"surface"),
-                "mesh":Bench.aggregate(output.blocks,scene,"mesh")})
+                "photo":Bench.aggregate(output.blocks,scene,"photo"),
+                "auto":Bench.aggregate(output.blocks,scene,"auto")})
     world.restore(saved)
     spinning=was_spinning
     busy=false
     output.complete=not cancel
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie21-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie22-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()

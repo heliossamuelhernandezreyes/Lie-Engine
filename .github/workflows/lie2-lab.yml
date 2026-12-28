@@ -2,7 +2,7 @@ name: LIE 2 radial surface lab
 on:
   push:
     branches: [work/lie-engine-2]
-    paths: ['lie2/app/**', 'lie2/tools/**', 'lie2/tests/**', 'lie2/requirements.txt', 'lie2/brick-frame.json', '.github/workflows/lie2-lab.yml']
+    paths: ['lie2/app/**', 'lie2/tools/**', 'lie2/tests/**', 'lie2/requirements.txt', 'lie2/brick-frame.json', 'lie2/red-brick-8k.json', 'lie2/CREDITS.md', '.github/workflows/lie2-lab.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,14 +30,17 @@ jobs:
           python -m pip install -r lie2/requirements.txt
           curl -fLsS --retry 3 --max-time 120 -o /tmp/brick.glb https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/6077f6801089403993f6a6612ff5739a.glb
           python lie2/tools/bake.py /tmp/brick.glb /tmp/lie2 | tee lie2-output/build.log
-          cp /tmp/lie2/bank/capture.json /tmp/lie2/ATTRIBUTION.txt lie2-output/
+          python lie2/tools/material.py /tmp/red_brick
+          python lie2/tools/photo.py /tmp/brick.glb /tmp/red_brick /tmp/lie2
+          python lie2/tests/photo_bank.py /tmp/lie2
+          cp /tmp/lie2/photo/photo.json /tmp/lie2/bank/capture.json /tmp/lie2/ATTRIBUTION.txt lie2-output/
           # Keep generated radial samples with the run to audit numerical
           # differences between builders. They are never checked into Git.
           mkdir lie2-output/radial
           cp /tmp/lie2/bank/radial-*.bin lie2-output/radial/
           python lie2/tests/geometry.py /tmp/lie2/bank lie2-output/geometry.json
           python lie2/tests/cube_trace.py /tmp/lie2/bank lie2-output/cube_trace.json
-      - name: Render original, cube, radial and decimated mesh with Godot Mobile
+      - name: Render Lab 02, photo, adaptive, original and geometry controls with Godot Mobile
         run: |
           set -eo pipefail
           sudo apt-get update -qq
@@ -52,9 +55,9 @@ jobs:
           export LIE2_EVIDENCE="$PWD/lie2-output"
           timeout 750 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee lie2-output/vulkan.log
           test -s lie2-output/smoke.json
-          python lie2/tools/analyze.py lie2-output/trial.json --manifest lie2-output/capture.json >lie2-output/analysis.json
-          for route in close fixed; do
-            python lie2/tools/analyze.py "lie2-output/$route.json" --manifest lie2-output/capture.json >"lie2-output/$route-analysis.json"
+          python lie2/tools/analyze.py lie2-output/trial.json --manifest lie2-output/capture.json --photos lie2-output/photo.json >lie2-output/analysis.json
+          for route in close fixed macro; do
+            python lie2/tools/analyze.py "lie2-output/$route.json" --manifest lie2-output/capture.json --photos lie2-output/photo.json >"lie2-output/$route-analysis.json"
           done
           if grep -E 'ERROR:|SCRIPT ERROR|SHADER ERROR|leaked at exit' lie2-output/*.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
@@ -62,21 +65,3 @@ jobs:
         with:
           name: lie2-evidence
           path: lie2-output/
-  material:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Check Red Brick source and record fingerprints
-        run: |
-          python -m pip install Pillow
-          python lie2/tools/material.py /tmp/red_brick
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: red-brick-8k
-          path: /tmp/red_brick/
-          compression-level: 0
-          retention-days: 7

@@ -1,0 +1,35 @@
+{
+  "asset": "red_brick",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/red_brick",
+  "dimensions_mm": [
+    1399.999976158142,
+    1399.999976158142
+  ],
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "resolution": "8k",
+  "maps": {
+    "Diffuse": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/8k/red_brick/red_brick_diff_8k.jpg",
+      "sha256": "289dd0bf837f6c1c0a18de438615c90333d4772ed6c4b8d65af608b0d617c020",
+      "bytes": 52224103
+    },
+    "Displacement": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/8k/red_brick/red_brick_disp_8k.jpg",
+      "sha256": "c71ad5542ff0c3f44fd0f9d670a7cc92bab20367b30947de464e367f8f6498b3",
+      "bytes": 9127413
+    },
+    "nor_gl": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/8k/red_brick/red_brick_nor_gl_8k.jpg",
+      "sha256": "084f68f0a70c13112a27d81a9c88befc2cb3917bf8109ed9bcaadb45f0826ba6",
+      "bytes": 52371419
+    },
+    "Rough": {
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/8k/red_brick/red_brick_rough_8k.jpg",
+      "sha256": "cf88d2d9ea16709a503739c5822179caf1cef93996f84f06af37c6619bb10148",
+      "bytes": 4219269
+    }
+  }
+}

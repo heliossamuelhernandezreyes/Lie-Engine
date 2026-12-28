@@ -15,7 +15,7 @@ var key := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new()
 var groups: Array[Dictionary] = []
 var scenario := 0
-var mode := "cube"
+var mode := "auto"
 var yaw := 0.0
 var pitch := 0.0
 var distance := 1.0
@@ -75,7 +75,7 @@ func build(index: int) -> bool:
     groups.clear()
     scenario = index
     if scenario > 0 and mode == "source":
-        mode = "cube"
+        mode = "auto"
     var blocks := {}
     if index == 0:
         blocks[0] = [Transform3D.IDENTITY]
@@ -119,7 +119,9 @@ func build(index: int) -> bool:
             var pose: Transform3D = poses[i]
             mm.set_instance_transform(i,pose)
             var tint := 1.0 if index==0 else 0.89 + 0.18 * float((total*71+13)%97)/96.0
-            mm.set_instance_custom_data(i,Color(tint,0,0,1))
+            var heat := 0.0 if index==0 else float((total*37+19)%79)/39.0-1.0
+            var marks := 0.0 if index==0 else float((total*53+7)%101)/100.0-0.35
+            mm.set_instance_custom_data(i,Color(tint,heat,marks,1))
             midpoint += pose.origin
             total += 1
         var node := MultiMeshInstance3D.new()
@@ -150,7 +152,7 @@ func home() -> void:
     update_view(true)
 
 func set_method(value: String) -> bool:
-    if value not in ["surface","mesh","cube","source"] or (value=="source" and scenario!=0):
+    if value not in ["surface","mesh","cube","source","photo","auto"] or (value=="source" and scenario!=0):
         return false
     mode = value
     update_view(true)
@@ -159,19 +161,31 @@ func set_method(value: String) -> bool:
 func update_view(reset: bool=false) -> void:
     pitch = clampf(pitch,-88.0 if scenario==0 else 1.0,88.0)
     yaw = wrapf(yaw,-180.0,180.0)
-    distance = clampf(distance,0.123 if scenario==0 else 0.24,DISTANCE[scenario]*3.0)
+    distance = clampf(distance,0.066 if scenario==0 else 0.24,DISTANCE[scenario]*3.0)
     var h := deg_to_rad(yaw)
     var v := deg_to_rad(pitch)
     camera.position = focus + distance*Vector3(sin(h)*cos(v),sin(v),cos(h)*cos(v))
+    if scenario==0:
+        # Allow macro distance on a broad face without orbiting into the box.
+        var half := bank.extent + Vector3.ONE*.006
+        var q := camera.position / half
+        if q.abs()[q.abs().max_axis_index()] < 1.0:
+            var dir := (camera.position-focus).normalized()
+            var exit_distance := INF
+            for a in 3:
+                if absf(dir[a])>0.00001:
+                    exit_distance=minf(exit_distance,(signf(dir[a])*half[a]-focus[a])/dir[a])
+            distance=maxf(distance,exit_distance)
+            camera.position=focus+distance*dir
     camera.look_at(focus,Vector3.UP)
     var focal := draw_height * 0.5 / tan(deg_to_rad(camera.fov)*0.5)
     triangles = 0
     histogram.resize(7)
     histogram.fill(0)
     for group in groups:
-        if mode=="cube":
+        if mode in Bank.PROXIES:
             if reset or group.level!=-2:
-                group.mm.mesh=bank.get_mesh("cube",0)
+                group.mm.mesh=bank.get_mesh(mode,0)
                 group.level=-2
             triangles += 12 * group.mm.instance_count
             continue
@@ -199,7 +213,7 @@ func update_view(reset: bool=false) -> void:
 
 func snapshot() -> Dictionary:
     return {"scenario":scenario,"mode":mode,"yaw":yaw,"pitch":pitch,"distance":distance,
-            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode=="cube" else Array(histogram)),
+            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode in Bank.PROXIES else Array(histogram)),
             "logical_triangles":triangles,"groups":groups.size(),"pieces":COUNTS[scenario]}
 
 func restore(saved: Dictionary) -> void:

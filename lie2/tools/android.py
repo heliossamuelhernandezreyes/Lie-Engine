@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 02 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 03 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -12,15 +12,15 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
-PACKAGE = 'org.lieengine.radial.lab02'
-VERSION = '2.1.0-lab.2'
-CODE = 20102
+PACKAGE = 'org.lieengine.radial.lab03'
+VERSION = '2.2.0-lab.3'
+CODE = 20203
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.1')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.2')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
-    text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,ATTRIBUTION.txt"', text, flags=re.M)
+    text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')
 
 
@@ -45,6 +45,14 @@ def verify(stage, sdk, output):
         for name, sha in manifest['sha256'].items():
             if hashlib.sha256(apk.read('assets/bank/' + name)).hexdigest() != sha:
                 raise ValueError('Corrupt file in APK ' + name)
+        record_photo = apk.read('assets/photo/photo.json')
+        photo = json.loads(record_photo)
+        if (record_photo != (stage/'photo/photo.json').read_bytes() or photo['scan_sha256']!=manifest['scan_sha256']
+                or len(photo['sha256'])!=18 or photo['input']!=json.loads((Path(__file__).resolve().parents[1]/'red-brick-8k.json').read_text())):
+            raise ValueError('Wrong photo bank')
+        for name, sha in photo['sha256'].items():
+            if hashlib.sha256(apk.read('assets/photo/' + name)).hexdigest() != sha:
+                raise ValueError('Corrupt photo layer ' + name)
         if apk.read('assets/ATTRIBUTION.txt') != (stage/'ATTRIBUTION.txt').read_bytes():
             raise ValueError('Wrong attribution')
         if any(name.startswith(('assets/smoke.gd','assets/check.gd','assets/test_')) for name in apk.namelist()):
@@ -53,7 +61,7 @@ def verify(stage, sdk, output):
             raise ValueError('Unexpected native libraries')
     return dict(apk=output.name, bytes=output.stat().st_size, sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
                 version=VERSION, code=CODE, package=PACKAGE, abi='arm64-v8a', permissions=permissions,
-                physical_android_tested=False, signing='debug', verified_bank_files=len(manifest['sha256']),
+                physical_android_tested=False, signing='debug', verified_bank_files=len(manifest['sha256']), verified_photo_files=len(photo['sha256']),
                 scan_sha256=manifest['scan_sha256'], manifest_sha256=hashlib.sha256(record).hexdigest())
 
 

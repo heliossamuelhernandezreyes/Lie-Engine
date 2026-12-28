@@ -11,3 +11,11 @@ color, depth and normals, geometric simplification, layouts and relighting.
 The reference preserves the original topology. No endorsement is implied.
 
 Godot 4.7.2, MIT. https://godotengine.org/license/
+
+Red Brick by Rob Tuytel, Poly Haven. CC0 1.0
+https://polyhaven.com/a/red_brick
+https://polyhaven.com/license
+Lab 03 projects selected areas of this 1.4 m wall onto the Stratford shape.
+Diffuse, GL normal, displacement and roughness images are 8192 x 8192 each.
+The 1024-square per-face derivatives use art-directed depth and color.
+This is an alternate fired clay material, not the color of the historical brick.

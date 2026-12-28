@@ -86,6 +86,9 @@ func check_depth_shadow() -> void:
     report.slice=mask_overlap(orig,await capture("slice-cube"))
     print("SLICE ",report.slice)
     check(report.slice.source>1000 and report.slice.source<100000 and report.slice.iou>0.99,"oblique depth cut")
+    check(w.set_method("photo"),"photo depth")
+    report.photo_slice=mask_overlap(orig,await capture("slice-photo"))
+    check(report.photo_slice.iou>0.98,"photographic depth")
     sheet.free()
     w.stage_floor.position.y=-0.05
     w.stage_floor.visible=true
@@ -97,8 +100,13 @@ func check_depth_shadow() -> void:
     orig=await capture("shadow-source")
     check(w.set_method("cube"),"cube shadow")
     var shadow:=await capture("shadow-cube")
+    check(w.set_method("auto"),"photo shadow")
+    var photo_shadow:=await capture("shadow-photo")
     node.visible=false
-    report.shadow=mask_overlap(orig,shadow,await capture("shadow-floor"))
+    var floor_img:=await capture("shadow-floor")
+    report.shadow=mask_overlap(orig,shadow,floor_img)
+    report.photo_shadow=mask_overlap(orig,photo_shadow,floor_img)
+    check(report.photo_shadow.iou>0.97,"photographic shadow")
     print("SHADOW ",report.shadow)
     check(report.shadow.source>1000 and report.shadow.iou>0.98,"cast shadow")
     w.stage_floor.position.y=0.0
@@ -123,6 +131,17 @@ func run() -> void:
     await wait_frames(7)
     root.get_texture().get_image().save_png(destination.path_join("interface.png"))
     var w := lab.world
+    check(lab.command("route","macro") and not lab.command("all"),"macro")
+    check(lab.command("light",-54),"raking light")
+    for method in ["source","cube","photo","auto"]:
+        check(lab.command("mode",method),"macro mode")
+        var img:=await capture("macro-"+method)
+        check(img.get_size()==Vector2i(1280,800) and img.get_pixel(640,400).a>0.9,"macro centre")
+    await lab.run_series(false,4,3)
+    check(lab.latest.complete and lab.latest.route=="macro","macro trial")
+    lab.ui.write_result(destination.path_join("macro.json"))
+    lab.ui.dialog.hide()
+    check(lab.command("route","overview") and lab.command("resolution",960),"view series")
     for pose in [[27,17,0.26,-38],[79,-15,0.24,80],[153,42,0.31,-60],[-34,24,0.157,25]]:
         w.yaw = pose[0]
         w.pitch = pose[1]
@@ -137,6 +156,11 @@ func run() -> void:
             var test := await capture(stem+"-"+method)
             row[method] = compare(ref,test)
             check(row[method].iou>0.99 and row[method].mean_rgb>0.08 and row[method].mae_rgb<0.12,stem+" "+method)
+        for method in ["photo","auto"]:
+            check(w.set_method(method),method)
+            var test := await capture(stem+"-"+method)
+            row[method]=compare(ref,test)
+            check(row[method].iou>0.985 and row[method].mean_rgb>0.08,stem+" "+method)
         print("IMAGE ",JSON.stringify(row))
         report.views.append(row)
     await check_depth_shadow()
@@ -152,6 +176,12 @@ func run() -> void:
         check(state.logical_triangles==w.triangles,"matched triangle counts")
         check(w.set_method("cube") and w.triangles==12*state.pieces,"12 triangles per brick")
         var cube := await capture("cube"+str(scene))
+        check(w.set_method("photo") and w.triangles==12*state.pieces,"photo budget")
+        var photo:=await capture("photo"+str(scene))
+        check(w.set_method("auto") and w.triangles==12*state.pieces,"auto budget")
+        var auto_image:=await capture("auto"+str(scene))
+        state.auto_difference=compare(photo,auto_image)
+        check(state.auto_difference.mae_rgb<0.05 and state.auto_difference.iou>0.97,"auto vs photo")
         state.cube_difference = compare(other,cube)
         state.difference = compare(other,s)
         print("SCENE ",JSON.stringify(state))
@@ -197,10 +227,7 @@ func run() -> void:
         var first: Dictionary = lab.latest.blocks[row.scenario*6]
         check(row.camera==first.camera and row.start.light==35,"matched trajectories")
         check(row.visible_primitives.max()>0 and row.visible_calls.max()>0,"visible counters")
-        if row.mode=="cube":
-            check(row.logical_triangles.min()==12*row.start.pieces and row.logical_triangles.max()==12*row.start.pieces,"constant budget")
-        else:
-            check(row.logical_triangles==lab.latest.blocks[row.scenario*6+1].logical_triangles,"matched baselines")
+        check(row.mode in w.Bank.PROXIES and row.logical_triangles.min()==12*row.start.pieces and row.logical_triangles.max()==12*row.start.pieces,"constant budget")
         check(row.frame_ms.size()==6 and row.memory_after.has("rd_total"),"timings and memory")
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
     check(stats.n==4 and stats.p50_ms==5 and stats.p95_ms==9,"percentiles")
@@ -232,19 +259,23 @@ func run() -> void:
         Demo.Routes.apply(w,pose,true)
         var sample:={"step":step,"camera":Demo.Routes.record(w),"light":w.light_angle}
         var ctrl: Image
-        for method in ["mesh","surface","cube"]:
+        for method in ["mesh","surface","cube","photo","auto"]:
             check(lab.command("mode",method),"high resolution method")
             var img:=await capture("district-%02d-%s" % [step,method])
             check(img.get_size()==Vector2i(1280,800),"near image resolution")
             if method=="mesh":
                 ctrl=img
             var diff:=compare(ctrl,img)
-            check(diff.coverage>img.get_width()*img.get_height()*0.7 and diff.mean_rgb>0.10 and diff.mae_rgb<0.08,"near image content")
+            check(diff.coverage>img.get_width()*img.get_height()*0.7 and diff.mean_rgb>0.10 and (method in ["photo","auto"] or diff.mae_rgb<0.08),"near image content")
             sample[method]={"logical_triangles":w.triangles,"comparison_to_mesh":diff,
                     "visible_primitives":lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
                     "shadow_primitives":lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)}
+        check(sample.photo.logical_triangles==120000 and sample.auto.logical_triangles==120000,"photo 1280 counts")
         check(sample.cube.logical_triangles==120000 and sample.surface.logical_triangles==sample.mesh.logical_triangles,"1280 counts")
         report.high_resolution.append(sample)
+    check(lab.command("mode","auto") and lab.command("reset"),"district photo")
+    await wait_frames()
+    root.get_texture().get_image().save_png(destination.path_join("district-auto.png"))
     check(lab.command("resolution",640) and lab.command("reset"),"restore test resolution")
     var close_start:=w.snapshot()
     await lab.run_series(false,4,2)

@@ -24,7 +24,7 @@ var stage := Control.new()
 var header := HBoxContainer.new()
 var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.1.json"
+var file_name := "Lie-Engine-2.2.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -106,8 +106,8 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2.1",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  02",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.2",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  03",15,AMBER))
     header.add_spacer(false)
     header.add_child(format_label(pixel,"",17,MUTED))
     header.add_child(format_label(fps,"",21,MINT))
@@ -115,8 +115,8 @@ func setup(controller, frame: TextureRect) -> void:
     choices.alignment=BoxContainer.ALIGNMENT_CENTER
     choices.add_theme_constant_override("separation",10)
     choices.add_child(format_label(Label.new(),"CÁMARA   ",15,MUTED))
-    for i in 3:
-        action(lab.Routes.LABELS[i],"route",lab.Routes.IDS[i],0,0,151,46)
+    for i in lab.Routes.IDS.size():
+        action(lab.Routes.LABELS[i],"route",lab.Routes.IDS[i],0,0,134,46)
     add_child(foot)
     foot.add_theme_constant_override("separation",16)
     foot.add_child(format_label(tris,"",17,WHITE))
@@ -128,14 +128,14 @@ func setup(controller, frame: TextureRect) -> void:
     for i in 4:
         action(["Ladrillo  ·  1","Muro  ·  200","Edificio  ·  1 000","Distrito  ·  10 000"][i],
             "scene",i,18+178*(i%2),46+55*(i/2),170)
-    label("SUPERFICIE",15,MUTED,18,160,240)
-    for i in 4:
-        action(lab.Bench.TITLES[lab.METHODS[i]],"mode",lab.METHODS[i],18+89*i,193,81)
-    label("RESOLUCIÓN DEL VISOR",15,MUTED,18,254,320)
+    label("LIE CUBE",15,MINT,18,155,220)
+    for i in 6:
+        action(lab.Bench.TITLES[lab.METHODS[i]],"mode",lab.METHODS[i],18+118*(i%3),186+50*(i/3),112,44)
+    label("RESOLUCIÓN DEL VISOR",15,MUTED,18,286,320)
     for i in 3:
-        action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,287,112)
-    label("DIRECCIÓN DE LA LUZ",15,MUTED,18,348,250)
-    put(rail,format_label(angle,"",18,AMBER),282,348,82,28)
+        action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,317,112)
+    label("DIRECCIÓN DE LA LUZ",15,MUTED,18,373,250)
+    put(rail,format_label(angle,"",18,AMBER),282,373,82,28)
     angle.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
     lamp.min_value=-180
     lamp.max_value=180
@@ -146,18 +146,18 @@ func setup(controller, frame: TextureRect) -> void:
     for t in ["grabber_area","grabber_area_highlight"]:
         lamp.add_theme_stylebox_override(t,panel_style(AMBER,4))
     lamp.value_changed.connect(func(v): lab.command("light",v))
-    put(rail,lamp,22,379,340,49)
-    action("Giro continuo","spin",0,18,431,170)
-    action("Centrar","reset",0,196,431,170)
+    put(rail,lamp,22,403,340,49)
+    action("Giro continuo","spin",0,18,453,170)
+    action("Centrar","reset",0,196,453,170)
     var line := ColorRect.new()
     line.color=CHIP
-    put(rail,line,18,498,348,1)
-    put(rail,format_label(progress,"Mismo recorrido para los tres",16,MUTED),18,509,348,29)
+    put(rail,line,18,513,348,1)
+    put(rail,format_label(progress,"Lab 02, Foto y Auto con la misma luz",16,MUTED),18,517,348,29)
     progress.clip_text=true
-    action("Comparar los 3","compare",0,18,548,348,54)
+    action("Comparar cubos","compare",0,18,548,348,54)
     action("Medir las 4","all",0,18,613,170,50)
     action("Resultados","results",0,196,613,170,50)
-    dialog.title="Lie Engine 2.1   /   Resultados"
+    dialog.title="Lie Engine 2.2   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
     var copy := dialog.add_button("Copiar JSON",true,"copy")
@@ -204,9 +204,9 @@ func sync() -> void:
         var v=item[2]
         var active: bool = ((op=="scene" and w.scenario==v) or (op=="mode" and w.mode==v) or
             (op=="route" and lab.route==v) or (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
-        b.disabled=(op=="all" and lab.route=="fixed") or (lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty())
+        b.disabled=(op=="all" and lab.route in ["fixed","macro"]) or (lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
         if op=="compare":
-            b.text="Detener prueba" if lab.busy else "Comparar los 3"
+            b.text="Detener prueba" if lab.busy else "Comparar cubos"
         paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
     lamp.editable=not lab.busy
     lamp.set_value_no_signal(w.light_angle)
@@ -219,6 +219,8 @@ func telemetry() -> void:
     var n: int = lab.world.groups.size()
     tris.text="%d triángulos lógicos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
     detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
+    if lab.route=="macro":
+        detail.text="Primer plano del ladrillo"
     if lab.route=="fixed":
         detail.text="Se medirá el encuadre actual"
     if lab.busy:
@@ -226,7 +228,7 @@ func telemetry() -> void:
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.1-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.2-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 

@@ -1,7 +1,7 @@
 config_version=5
 [application]
-config/name="Lie Engine 2.1"
-config/version="2.1.0-lab.2"
+config/name="Lie Engine 2.2"
+config/version="2.2.0-lab.3"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.043,0.075,0.102,1)

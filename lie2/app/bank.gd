@@ -1,37 +1,42 @@
 extends RefCounted
 const CUBE := preload("res://cube.gdshader")
 
+const PHOTO := preload("res://photo.gdshader")
+const PROXIES := ["cube","photo","auto"]
 const ROOT := "res://bank/"
 const EXPECTED := "b55b9d584fcfa6d7baf9e1d815c02578d91e092efc4cf88a47c23bbee643031b"
 const RADIAL := preload("res://radial.gdshader")
 const SOURCE := preload("res://source.gdshader")
 var manifest: Dictionary
+var photographic: Dictionary
 var extent: Vector3
 var meshes := {}
 var materials := {}
 var fault := ""
 
-func read_verified(name: String) -> PackedByteArray:
-    var bytes := FileAccess.get_file_as_bytes(ROOT + name)
+func read_verified(name: String, high: bool=false) -> PackedByteArray:
+    var rec := photographic if high else manifest
+    var bytes := FileAccess.get_file_as_bytes(("res://photo/" if high else ROOT) + name)
     var hash := HashingContext.new()
     hash.start(HashingContext.HASH_SHA256)
     if not bytes.is_empty():
         hash.update(bytes)
-    if bytes.size() != int(manifest.bytes.get(name, -1)) or hash.finish().hex_encode() != manifest.sha256.get(name, ""):
+    if bytes.size() != int(rec.bytes.get(name, -1)) or hash.finish().hex_encode() != rec.sha256.get(name, ""):
         fault = "No se pudo verificar " + name
         return PackedByteArray()
     return bytes
 
-func cube(prefix: String, depth: bool) -> Cubemap:
+func cube(prefix: String, depth: bool, high: bool=false) -> Cubemap:
     var layers: Array[Image] = []
-    var n := int(manifest.resolution)
+    var n := int(photographic.resolution if high else manifest.resolution)
     for face in 6:
-        var data := read_verified("%s-%d.bin" % [prefix, face])
+        var data := read_verified("%s-%d.bin" % [prefix, face], high)
         if not fault.is_empty():
             return null
         var img := Image.create_from_data(n, n, false, Image.FORMAT_RH if depth else Image.FORMAT_RGBA8, data)
-        if not depth:
-            img.generate_mipmaps()
+        if (not depth or high) and img.generate_mipmaps() != OK:
+            fault = "No se pudieron preparar los niveles de detalle."
+            return null
         layers.append(img)
     var result := Cubemap.new()
     if result.create_from_images(layers) != OK:
@@ -74,6 +79,32 @@ func start() -> bool:
             meshes[key] = load_geometry(key, mat)
             if not fault.is_empty():
                 return false
+    return load_photographic()
+
+func load_photographic() -> bool:
+    var record = JSON.parse_string(FileAccess.get_file_as_string("res://photo/photo.json"))
+    if not record is Dictionary or record.get("schema")!="lie2.photo.v1" or record.get("scan_sha256")!=EXPECTED or record.get("resolution")!=1024 or record.get("extents")!=manifest.extents:
+        fault = "Falta el material fotográfico de Lab 03."
+        return false
+    photographic = record
+    var color := cube("rgb",false,true)
+    var normals := cube("normal",false,true)
+    var radius := cube("radial",true,true)
+    if not fault.is_empty():
+        return false
+    for method in ["photo","auto"]:
+        var mat := ShaderMaterial.new()
+        mat.shader = PHOTO
+        mat.set_shader_parameter("pigment",color)
+        mat.set_shader_parameter("shape_normal",normals)
+        mat.set_shader_parameter("radius_map",radius)
+        mat.set_shader_parameter("half_extent",extent)
+        mat.set_shader_parameter("adaptive",method=="auto")
+        materials[method]=mat
+        meshes[method]=load_geometry("surface-6",mat)
+        if not meshes[method] or meshes[method].surface_get_array_index_len(0)!=36:
+            fault="La caja fotográfica debe tener 12 triángulos."
+            return false
     return true
 
 func load_geometry(key: String, mat: ShaderMaterial) -> ArrayMesh:
@@ -102,8 +133,8 @@ func load_geometry(key: String, mat: ShaderMaterial) -> ArrayMesh:
     return mesh
 
 func get_mesh(mode: String, level: int) -> ArrayMesh:
-    if mode == "cube":
-        return meshes["cube"]
+    if mode in PROXIES:
+        return meshes[mode]
     if mode == "source":
         if not meshes.has(mode):
             var mat := ShaderMaterial.new()

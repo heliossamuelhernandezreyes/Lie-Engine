@@ -81,10 +81,11 @@ def write_mesh(path, points, faces, attributes=None):
                 a.astype('<f4').tofile(out)
 
 
-def capture(bank, vertices, faces, color, normals, extent):
+def capture(bank, vertices, faces, color, normals, extent, resolution=N):
+    size = resolution
     scene = EmbreeScene()
     mesh = TriangleMesh(scene, vertices, faces)
-    axis = (np.arange(N,dtype=np.float32)+.5)*2/N-1
+    axis = (np.arange(size,dtype=np.float32)+.5)*2/size-1
     u,v = np.meshgrid(axis,axis)
     records = []
     for side in range(6):
@@ -92,12 +93,12 @@ def capture(bank, vertices, faces, color, normals, extent):
         # First hit from OUTSIDE gives the outermost radial intersection.
         hit = scene.run(dirs*1.5,-dirs,output=1)
         missing = (hit['primID'] < 0) | (hit['tfar'] >= 1.5)
-        if np.count_nonzero(missing)>N*N*.002:
+        if np.count_nonzero(missing)>size*size*.002:
             raise ValueError('Open source surface exceeds permitted pinholes')
         indices = np.arange(len(dirs))
         if missing.any():
-            repair = distance_transform_edt(missing.reshape(N,N),return_distances=False,return_indices=True)
-            indices = np.ravel_multi_index(repair,(N,N)).ravel()
+            repair = distance_transform_edt(missing.reshape(size,size),return_distances=False,return_indices=True)
+            indices = np.ravel_multi_index(repair,(size,size)).ravel()
         tri = faces[hit['primID'][indices]]
         w1,w2 = hit['u'][indices],hit['v'][indices]
         w = np.stack([1-w1-w2,w1,w2],1)

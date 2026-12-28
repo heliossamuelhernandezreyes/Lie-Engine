@@ -1,4 +1,4 @@
-"""Validate a Lab 01 or Lab 02 report against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01, Lab 02 or Lab 03 report against the mirrored design and recompute its statistics."""
 import argparse
 import json
 import math
@@ -33,19 +33,26 @@ def validate_path(row, group, n, fixed):
         check(len(row[name]) == n and all(type(x) is int and x >= 0 for x in row[name]), 'Invalid viewport counter')
 
 
-def analyze(r, manifest=None):
-    check(r['schema'] in ['lie2-lab/1','lie2-lab/2'] and r['complete'] is True, 'Incomplete or unknown trial')
-    cube = r['schema']=='lie2-lab/2'
+def analyze(r, manifest=None, photos=None):
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3'] and r['complete'] is True, 'Incomplete or unknown trial')
+    cube = r['schema']!='lie2-lab/1'
+    photo = r['schema']=='lie2-lab/3'
     order = ['cube',*ORDER,'cube'] if cube else ORDER
+    if photo:
+        order = ['cube','photo','auto','auto','photo','cube']
+        check(r['photo_resolution']==1024 and len(r['photo_bank'])==18, 'Wrong photo bank')
+        if photos:
+            check(r['photo_bank']==photos['sha256'] and r['scan_sha256']==photos['scan_sha256'], 'Photo bank mismatch')
     m = len(order)
     route = r.get('route') if cube else 'overview'
-    check(route in ['fixed','overview','close'], 'Unknown route')
+    check(route in ['fixed','overview','close'] or (photo and route=='macro'), 'Unknown route')
     check(r['order']==order and r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
     if manifest:
         check(r['scan_sha256']==manifest['scan_sha256'] and r['bank']==manifest['sha256'], 'Bank mismatch')
     blocks = r['blocks']
     check(len(blocks) in (m,m*4) and len(r['summary'])*m==len(blocks), 'Missing or extra blocks')
     check(route!='fixed' or len(blocks)==m,'Only one scene can use a custom pose')
+    check(route!='macro' or (len(blocks)==m and blocks[0]['scenario']==0),'Macro needs a single brick')
     n = r['measured']
     check(type(n) is int and n>=2 and r['warmup']>=2, 'Invalid sample count')
     result = []
@@ -65,7 +72,7 @@ def analyze(r, manifest=None):
             expected_start = dict(pose,mode=order[j])
             tri = row['logical_triangles']
             check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
-            if order[j]=='cube':
+            if order[j]=='cube' or photo:
                 expected_start.update(levels=[],logical_triangles=12*COUNTS[scene])
                 check(tri==[12*COUNTS[scene]]*n, 'Wrong cube budget')
             else:
@@ -97,6 +104,10 @@ def analyze(r, manifest=None):
                           f'{key} {metric} inconsistent with raw data')
                 out[key] = computed
                 out[key]['missing'] = len(samples)-computed['n']
+            intervals = [x for row in pair for x in row['frame_ms']]
+            out['fps'] = 1000*len(intervals)/sum(intervals)
+            if photo:
+                check(math.isclose(summary[mode]['fps'],out['fps'],rel_tol=1e-7), 'Wrong throughput')
             a,b = [statistics.median(row['frame_ms']) for row in pair]
             out['frame_median_change_pct'] = round(100*(b/a-1),3)
             out['frame_over_16_67_ms'] = sum(t > 1000/60 for row in pair for t in row['frame_ms'])
@@ -109,6 +120,8 @@ if __name__=='__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('report', type=Path)
     p.add_argument('--manifest', type=Path)
+    p.add_argument('--photos', type=Path)
     args = p.parse_args()
     print(json.dumps(analyze(json.loads(args.report.read_text()),
-                             json.loads(args.manifest.read_text()) if args.manifest else None),indent=2,allow_nan=False))
+                             json.loads(args.manifest.read_text()) if args.manifest else None,
+                             json.loads(args.photos.read_text()) if args.photos else None),indent=2,allow_nan=False))
