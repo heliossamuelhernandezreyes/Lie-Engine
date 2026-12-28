@@ -1,4 +1,5 @@
 extends RefCounted
+const CUBE := preload("res://cube.gdshader")
 
 const ROOT := "res://bank/"
 const EXPECTED := "b55b9d584fcfa6d7baf9e1d815c02578d91e092efc4cf88a47c23bbee643031b"
@@ -50,15 +51,24 @@ func start() -> bool:
     var radius := cube("radial", true)
     if not fault.is_empty():
         return false
-    for method in ["surface", "mesh"]:
+    for method in ["surface", "mesh", "cube"]:
         var mat := ShaderMaterial.new()
-        mat.shader = RADIAL
+        mat.shader = CUBE if method=="cube" else RADIAL
         mat.set_shader_parameter("pigment", color)
         mat.set_shader_parameter("shape_normal", normals)
         mat.set_shader_parameter("radius_map", radius)
         mat.set_shader_parameter("half_extent", extent)
-        mat.set_shader_parameter("reconstruct", method == "surface")
+        if method != "cube":
+            mat.set_shader_parameter("reconstruct", method == "surface")
         materials[method] = mat
+        if method == "cube":
+            # surface-6 contains the 8 shared corners, without displacement.
+            var proxy := load_geometry("surface-6",mat)
+            if not proxy or proxy.surface_get_array_len(0)!=8 or proxy.surface_get_array_index_len(0)!=36:
+                fault="La caja debe tener 8 vértices y 12 triángulos."
+                return false
+            meshes["cube"]=proxy
+            continue
         for level in 7:
             var key := "%s-%d" % [method,level]
             meshes[key] = load_geometry(key, mat)
@@ -92,6 +102,8 @@ func load_geometry(key: String, mat: ShaderMaterial) -> ArrayMesh:
     return mesh
 
 func get_mesh(mode: String, level: int) -> ArrayMesh:
+    if mode == "cube":
+        return meshes["cube"]
     if mode == "source":
         if not meshes.has(mode):
             var mat := ShaderMaterial.new()

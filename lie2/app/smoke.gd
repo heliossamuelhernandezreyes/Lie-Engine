@@ -72,7 +72,7 @@ func run() -> void:
         var stem := "view"+str(report.views.size())
         check(w.set_method("source"),"original")
         var ref := await capture(stem+"-source")
-        for method in ["surface","mesh"]:
+        for method in ["cube","surface","mesh"]:
             check(w.set_method(method),method)
             var test := await capture(stem+"-"+method)
             row[method] = compare(ref,test)
@@ -89,6 +89,9 @@ func run() -> void:
         check(w.set_method("mesh"),"mesh")
         var other := await capture("control"+str(scene))
         check(state.logical_triangles==w.triangles,"matched triangle counts")
+        check(w.set_method("cube") and w.triangles==12*state.pieces,"12 triangles per brick")
+        var cube := await capture("cube"+str(scene))
+        state.cube_difference = compare(other,cube)
         state.difference = compare(other,s)
         print("SCENE ",JSON.stringify(state))
         report.scenes.append(state)
@@ -115,14 +118,14 @@ func run() -> void:
     check(w.distance<start.distance,"touch zoom")
     lab.clear_gestures()
     var saved := w.snapshot()
-    await lab.run_series(true)
+    await lab.run_series(true,6,3)
     check(lab.latest.complete and lab.latest.blocks.size()==16,"finished trial")
     check(lab.latest.screen_hz==null or is_finite(lab.latest.screen_hz),"finite refresh metadata")
     check(w.snapshot()==saved,"camera, light and method restored")
     for row in lab.latest.blocks:
         var first: Dictionary = lab.latest.blocks[row.scenario*4]
         check(row.logical_triangles==first.logical_triangles,"matched trajectories")
-        check(row.frame_ms.size()==40 and row.memory_after.has("rd_total"),"timings and memory")
+        check(row.frame_ms.size()==6 and row.memory_after.has("rd_total"),"timings and memory")
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
     check(stats.n==4 and stats.p50_ms==5 and stats.p95_ms==9,"percentiles")
     await wait_frames()

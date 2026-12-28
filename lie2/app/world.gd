@@ -150,7 +150,7 @@ func home() -> void:
     update_view(true)
 
 func set_method(value: String) -> bool:
-    if value not in ["surface","mesh","source"] or (value=="source" and scenario!=0):
+    if value not in ["surface","mesh","cube","source"] or (value=="source" and scenario!=0):
         return false
     mode = value
     update_view(true)
@@ -169,6 +169,12 @@ func update_view(reset: bool=false) -> void:
     histogram.resize(7)
     histogram.fill(0)
     for group in groups:
+        if mode=="cube":
+            if reset or group.level!=-2:
+                group.mm.mesh=bank.get_mesh("cube",0)
+                group.level=-2
+            triangles += 12 * group.mm.instance_count
+            continue
         var z := maxf(0.001,(camera.position - group.center).dot(camera.basis.z))
         # Cap the off-axis estimate. The engine frustum-culls MultiMesh batches.
         z = maxf(z, camera.position.distance_to(group.center)*0.65)
@@ -193,7 +199,7 @@ func update_view(reset: bool=false) -> void:
 
 func snapshot() -> Dictionary:
     return {"scenario":scenario,"mode":mode,"yaw":yaw,"pitch":pitch,"distance":distance,
-            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":Array(histogram),
+            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode=="cube" else Array(histogram)),
             "logical_triangles":triangles,"groups":groups.size(),"pieces":COUNTS[scenario]}
 
 func restore(saved: Dictionary) -> void:
