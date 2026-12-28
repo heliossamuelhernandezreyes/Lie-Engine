@@ -56,7 +56,8 @@ def analyze(r, manifest=None, photos=None):
     if wall:
         layout = r['wall_layout']
         check(layout['cells']==[20,10] and layout['bytes']==3200 and layout['reference']=='auto'
-              and layout['pitch_m']==[0.202,0.059] and len(layout['sha256'])==64, 'Wrong wall layout')
+              and layout['pitch_m']==[0.202,0.059] and layout['sha256']==
+              'f12977b4d49e858427cbac117ca6ff836f049cbb2907d440b093646577553dee', 'Wrong wall layout')
         check(r['orders']==orders, 'Wrong trial orders')
     else:
         check(r['order']==order, 'Wrong trial order')

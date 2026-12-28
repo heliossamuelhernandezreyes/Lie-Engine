@@ -177,6 +177,24 @@ func check_wall() -> void:
     report.wall_depth=mask_overlap(await capture("wall-depth-auto"),cut)
     check(report.wall_depth.source>1000 and report.wall_depth.source<1000000 and report.wall_depth.iou>0.98,"wall depth")
     sheet.free()
+    # Retain the precise derivative maps in the run evidence. Different
+    # builders can quantize some samples differently from the same sources.
+    var directory := destination.path_join("photo")
+    check(DirAccess.make_dir_recursive_absolute(directory)==OK,"photo evidence folder")
+    for filename in w.bank.photographic.sha256:
+        var path := directory.path_join(filename)
+        var origin := ProjectSettings.globalize_path("res://photo/"+str(filename))
+        check(DirAccess.copy_absolute(origin,path)==OK and FileAccess.get_sha256(path)==w.bank.photographic.sha256[filename],"capture "+str(filename))
+    # Reproduce the full four-block test from the phone UI, including
+    # warm-up. The renderer name is kept in the report for attribution.
+    check(lab.command("mode","wall") and lab.command("light",95) and lab.command("route","close"),"wall close setup")
+    var before := w.snapshot()
+    await lab.run_series(false)
+    check(w.snapshot()==before and lab.latest.complete and lab.latest.blocks.size()==4,"restore close wall")
+    for row in lab.latest.blocks:
+        check(row.camera==lab.latest.blocks[0].camera and row.frame_ms.size()==40 and row.start.light==95,"full wall comparison")
+    lab.ui.write_result(destination.path_join("wall-close.json"))
+    lab.ui.dialog.hide()
     check(lab.command("resolution",640) and lab.command("route","edge") and not lab.command("all"),"edge series")
     check(lab.command("mode","wall"),"restore packed")
     var saved:=w.snapshot()
