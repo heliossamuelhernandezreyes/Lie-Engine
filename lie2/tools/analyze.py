@@ -1,4 +1,4 @@
-"""Validate a Lab 01 report against the paired design and recompute its statistics."""
+"""Validate a Lab 01 or Lab 02 report against the mirrored design and recompute its statistics."""
 import argparse
 import json
 import math
@@ -21,37 +21,72 @@ def stats(values):
                 p95_ms=data[math.ceil(len(data)*0.95)-1] if data else None)
 
 
+def validate_path(row, group, n, fixed):
+    path = row['camera']
+    check(path == group[0]['camera'] and len(path) == n, 'Camera mismatch')
+    check(all(len(p) == 6 and all(math.isfinite(x) for x in p) for p in path), 'Invalid pose')
+    check(not fixed or all(p == path[0] for p in path), 'Camera moved')
+    start = row['start']
+    check(path[0] == [start['yaw'], start['pitch'], start['distance'], *start['focus']], 'First camera mismatch')
+    check(start['logical_triangles'] == row['logical_triangles'][0], 'Wrong initial budget')
+    for name in ['visible_primitives', 'shadow_primitives', 'visible_calls', 'shadow_calls']:
+        check(len(row[name]) == n and all(type(x) is int and x >= 0 for x in row[name]), 'Invalid viewport counter')
+
+
 def analyze(r, manifest=None):
-    check(r['schema']=='lie2-lab/1' and r['complete'] is True, 'Incomplete Lab 01 trial')
-    check(r['order']==ORDER and r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2'] and r['complete'] is True, 'Incomplete or unknown trial')
+    cube = r['schema']=='lie2-lab/2'
+    order = ['cube',*ORDER,'cube'] if cube else ORDER
+    m = len(order)
+    route = r.get('route') if cube else 'overview'
+    check(route in ['fixed','overview','close'], 'Unknown route')
+    check(r['order']==order and r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
     if manifest:
         check(r['scan_sha256']==manifest['scan_sha256'] and r['bank']==manifest['sha256'], 'Bank mismatch')
     blocks = r['blocks']
-    check(len(blocks) in (4,16) and len(r['summary'])*4==len(blocks), 'Missing or extra blocks')
+    check(len(blocks) in (m,m*4) and len(r['summary'])*m==len(blocks), 'Missing or extra blocks')
+    check(route!='fixed' or len(blocks)==m,'Only one scene can use a custom pose')
     n = r['measured']
-    check(isinstance(n,int) and n>=2 and r['warmup']>=2, 'Invalid sample count')
+    check(type(n) is int and n>=2 and r['warmup']>=2, 'Invalid sample count')
     result = []
     for i, summary in enumerate(r['summary']):
-        group = blocks[i*4:i*4+4]
+        group = blocks[i*m:(i+1)*m]
         scene = group[0]['scenario']
-        check(scene in range(4) and (len(blocks)==4 or scene==i), 'Unexpected scene')
+        check(scene in range(4) and (len(blocks)==m or scene==i), 'Unexpected scene')
         check(COUNTS[scene]==summary['count'], 'Wrong count')
-        pose = group[0]['start'].copy()
+        baseline = group[int(cube)]
+        pose = baseline['start'].copy()
         del pose['mode']
+        check(pose['pieces']==COUNTS[scene] and pose['scenario']==scene, 'Wrong starting scene')
+        if cube:
+            check(pose['light']==blocks[0]['start']['light'],'Lighting changed')
         for j,row in enumerate(group):
-            check(row['mode']==ORDER[j] and row['block']==j+1 and row['scenario']==scene, 'Wrong ABBA order')
-            check(row['start']==dict(pose,mode=ORDER[j]) and pose['pieces']==COUNTS[scene], 'Start mismatch')
+            check(row['mode']==order[j] and row['block']==j+1 and row['scenario']==scene, 'Wrong block order')
+            expected_start = dict(pose,mode=order[j])
             tri = row['logical_triangles']
-            check(len(tri)==n and all(t>0 for t in tri) and tri==group[0]['logical_triangles'], 'Different LOD paths')
+            check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
+            if order[j]=='cube':
+                expected_start.update(levels=[],logical_triangles=12*COUNTS[scene])
+                check(tri==[12*COUNTS[scene]]*n, 'Wrong cube budget')
+            else:
+                check(tri==baseline['logical_triangles'], 'Different LOD paths')
+            check(row['start']==expected_start, 'Start mismatch')
+            if cube:
+                validate_path(row,group,n,route=='fixed')
             for field in TIMINGS.values():
                 check(len(row[field])==n, 'Missing samples')
                 for value in row[field]:
                     if value is None and field!='frame_ms':
                         continue
                     check(isinstance(value,(int,float)) and math.isfinite(value) and value>0,'Invalid timing')
-        for mode in ['surface','mesh']:
+        for mode in order[:m//2]:
             pair = [row for row in group if row['mode']==mode]
             out = dict(scene=scene, pieces=COUNTS[scene], mode=mode)
+            counts = pair[0]['logical_triangles']
+            out['logical_triangles'] = [min(counts),max(counts)]
+            if cube:
+                for field in ['visible_primitives','shadow_primitives','visible_calls','shadow_calls']:
+                    out[field+'_median'] = statistics.median(x for row in pair for x in row[field])
             for key,field in TIMINGS.items():
                 samples = [t for row in pair for t in row[field]]
                 computed = stats(samples)
@@ -66,7 +101,7 @@ def analyze(r, manifest=None):
             out['frame_median_change_pct'] = round(100*(b/a-1),3)
             out['frame_over_16_67_ms'] = sum(t > 1000/60 for row in pair for t in row['frame_ms'])
             result.append(out)
-    return dict(device=r['model'], system=r['system'], gpu=r['gpu'], size=r['size'], rows=result,
+    return dict(route=route,device=r['model'], system=r['system'], gpu=r['gpu'], size=r['size'], rows=result,
                 note='Times include scheduling and UI. Shared bank. Timing changes alone do not diagnose temperature.')
 
 

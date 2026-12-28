@@ -15,7 +15,7 @@ var key := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new()
 var groups: Array[Dictionary] = []
 var scenario := 0
-var mode := "surface"
+var mode := "cube"
 var yaw := 0.0
 var pitch := 0.0
 var distance := 1.0
@@ -75,7 +75,7 @@ func build(index: int) -> bool:
     groups.clear()
     scenario = index
     if scenario > 0 and mode == "source":
-        mode = "surface"
+        mode = "cube"
     var blocks := {}
     if index == 0:
         blocks[0] = [Transform3D.IDENTITY]

@@ -85,7 +85,7 @@ func check_depth_shadow() -> void:
     check(w.set_method("cube"),"cube depth")
     report.slice=mask_overlap(orig,await capture("slice-cube"))
     print("SLICE ",report.slice)
-    check(report.slice.source>1000 and report.slice.source<100000 and report.slice.iou>0.96,"oblique depth cut")
+    check(report.slice.source>1000 and report.slice.source<100000 and report.slice.iou>0.99,"oblique depth cut")
     sheet.free()
     w.stage_floor.position.y=-0.05
     w.stage_floor.visible=true
@@ -100,7 +100,7 @@ func check_depth_shadow() -> void:
     node.visible=false
     report.shadow=mask_overlap(orig,shadow,await capture("shadow-floor"))
     print("SHADOW ",report.shadow)
-    check(report.shadow.source>1000 and report.shadow.iou>0.93,"cast shadow")
+    check(report.shadow.source>1000 and report.shadow.iou>0.98,"cast shadow")
     w.stage_floor.position.y=0.0
     w.build(0)
 
@@ -136,7 +136,7 @@ func run() -> void:
             check(w.set_method(method),method)
             var test := await capture(stem+"-"+method)
             row[method] = compare(ref,test)
-            check(row[method].iou>0.95 and row[method].mean_rgb>0.08 and row[method].mae_rgb<0.12,stem+" "+method)
+            check(row[method].iou>0.99 and row[method].mean_rgb>0.08 and row[method].mae_rgb<0.12,stem+" "+method)
         print("IMAGE ",JSON.stringify(row))
         report.views.append(row)
     await check_depth_shadow()
@@ -178,14 +178,29 @@ func run() -> void:
     lab._input(drag)
     check(w.distance<start.distance,"touch zoom")
     lab.clear_gestures()
+    check(lab.command("route","fixed") and not lab.command("all"),"single view")
+    var current:=w.snapshot()
+    await lab.run_series(false,4,3)
+    check(w.snapshot()==current and lab.latest.route=="fixed","keep custom camera")
+    for block in lab.latest.blocks:
+        for pose in block.camera:
+            check(pose==Demo.Routes.record(w) and block.start.light==35,"repeat custom camera and lamp")
+    lab.ui.write_result(destination.path_join("fixed.json"))
+    lab.ui.dialog.hide()
+    check(lab.command("route","overview") and lab.command("resolution",640),"overview")
     var saved := w.snapshot()
     await lab.run_series(true,6,3)
-    check(lab.latest.complete and lab.latest.blocks.size()==16,"finished trial")
+    check(lab.latest.complete and lab.latest.blocks.size()==24,"finished trial")
     check(lab.latest.screen_hz==null or is_finite(lab.latest.screen_hz),"finite refresh metadata")
     check(w.snapshot()==saved,"camera, light and method restored")
     for row in lab.latest.blocks:
-        var first: Dictionary = lab.latest.blocks[row.scenario*4]
-        check(row.logical_triangles==first.logical_triangles,"matched trajectories")
+        var first: Dictionary = lab.latest.blocks[row.scenario*6]
+        check(row.camera==first.camera and row.start.light==35,"matched trajectories")
+        check(row.visible_primitives.max()>0 and row.visible_calls.max()>0,"visible counters")
+        if row.mode=="cube":
+            check(row.logical_triangles.min()==12*row.start.pieces and row.logical_triangles.max()==12*row.start.pieces,"constant budget")
+        else:
+            check(row.logical_triangles==lab.latest.blocks[row.scenario*6+1].logical_triangles,"matched baselines")
         check(row.frame_ms.size()==6 and row.memory_after.has("rd_total"),"timings and memory")
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
     check(stats.n==4 and stats.p50_ms==5 and stats.p95_ms==9,"percentiles")
@@ -193,14 +208,28 @@ func run() -> void:
     check(lab.ui.dialog.size.y<root.get_visible_rect().size.y,"results fit display")
     root.get_texture().get_image().save_png(destination.path_join("summary.png"))
     lab.ui.dialog.hide()
-    check(lab.command("scene",2),"select building")
+    lab.ui.write_result(destination.path_join("trial.json"))
+    check(lab.command("mode","cube") and lab.command("scene",2),"select building")
     await wait_frames()
     root.get_texture().get_image().save_png(destination.path_join("building.png"))
     check(lab.command("scene",3),"select district")
     await wait_frames()
     root.get_texture().get_image().save_png(destination.path_join("district.png"))
+    check(lab.command("route","close") and lab.command("light",-38),"close controls")
+    check(w.triangles==120000,"district cube budget")
+    await wait_frames()
+    root.get_texture().get_image().save_png(destination.path_join("district-close.png"))
+    for method in ["cube","surface","mesh"]:
+        check(lab.command("mode",method),"close method")
+        await capture("near-"+method)
+    check(lab.command("mode","cube"),"cube near")
+    var close_start:=w.snapshot()
+    await lab.run_series(false,4,2)
+    check(lab.latest.complete and lab.latest.route=="close" and lab.latest.blocks.size()==6,"near trial")
+    check(w.snapshot()==close_start,"restore close view")
+    lab.ui.write_result(destination.path_join("close.json"))
+    lab.ui.dialog.hide()
     var trial := lab.latest.duplicate(true)
-    lab.ui.write_result(destination.path_join("trial.json"))
     lab.run_series(false,4,3)
     check(lab.busy and not lab.command("scene",1) and lab.command("stop"),"lock and stop")
     await wait_frames(3)

@@ -3,7 +3,8 @@ extends Control
 const World = preload("res://world.gd")
 const Bench = preload("res://bench.gd")
 const Panels = preload("res://panels.gd")
-const METHODS := ["surface","mesh","source"]
+const Routes = preload("res://routes.gd")
+const METHODS := ["cube","surface","mesh","source"]
 const WIDTHS := [640,960,1280]
 const NAMES := ["Ladrillo","Muro","Edificio","Distrito"]
 var world := World.new()
@@ -15,6 +16,7 @@ var busy := false
 var cancel := false
 var latest := {}
 var spinning := false
+var route := "overview"
 var fingers := {}
 var drag_button := 0
 var refresh := 0.0
@@ -37,9 +39,9 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie2-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie2-last.json"))
-        if previous is Dictionary and previous.get("schema")=="lie2-lab/1" and previous.get("complete")==true and previous.has_all(["size","summary","gpu","blocks","date_local"]):
+    if FileAccess.file_exists("user://lie21-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie21-last.json"))
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/2" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local"]):
             latest=previous
     ready_for_input = true
     ui.sync()
@@ -48,6 +50,13 @@ func _ready() -> void:
 func clear_gestures() -> void:
     fingers.clear()
     drag_button = 0
+
+func begin_route() -> void:
+    var light:=world.light_angle
+    world.home()
+    world.set_light(light)
+    if route=="close":
+        Routes.apply(world,Routes.pose(world.scenario,route,0,40,world.snapshot()),true)
 
 func command(op: String, value=0) -> bool:
     if not ready_for_input:
@@ -62,8 +71,20 @@ func command(op: String, value=0) -> bool:
             if not value is int or value<0 or value>=4:
                 return false
             clear_gestures()
+            var light:=world.light_angle
             if not world.build(value):
                 return false
+            world.set_light(light)
+            begin_route()
+        "route":
+            if value not in Routes.IDS:
+                return false
+            route=value
+            spinning=false
+            clear_gestures()
+            if route!="fixed":
+                begin_route()
+            ui.progress.text="Cámara fija en esta escena" if route=="fixed" else "Mismo recorrido para los tres"
         "mode":
             if value not in METHODS or not world.set_method(value):
                 return false
@@ -80,10 +101,12 @@ func command(op: String, value=0) -> bool:
         "reset":
             spinning = false
             clear_gestures()
-            world.home()
+            begin_route()
         "spin":
             spinning = not spinning
         "compare","all":
+            if op=="all" and route=="fixed":
+                return false
             run_series(op=="all")
         "results":
             if latest.is_empty():
@@ -154,7 +177,7 @@ func _input(event: InputEvent) -> void:
         match event.keycode:
             KEY_R: command("reset")
             KEY_SPACE: command("spin")
-            KEY_TAB: command("mode","surface" if world.mode!="surface" else "mesh")
+            KEY_TAB: command("mode",METHODS[(METHODS.find(world.mode)+1)%3])
 
 func orbit(motion: Vector2) -> void:
     if spinning:
@@ -171,7 +194,7 @@ func pan(motion: Vector2) -> void:
     world.update_view()
 
 func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
-    if busy or events<2 or warm<2:
+    if busy or events<2 or warm<2 or (all_scenes and route=="fixed"):
         return
     busy=true
     cancel=false
@@ -180,6 +203,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     var was_spinning := spinning
     spinning=false
     var output := Bench.report(view,world.bank.manifest,events,warm)
+    output.route=route
     output.original_loaded=world.bank.meshes.has("source")
     var scenes := [0,1,2,3] if all_scenes else [world.scenario]
     ui.sync()
@@ -187,30 +211,42 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     for scene in scenes:
         if cancel:
             break
-        if world.scenario!=scene:
-            world.build(scene)
+        if world.scenario!=scene and not world.build(scene):
+            cancel=true
+            break
+        world.home()
+        world.set_light(saved.light)
+        var base := saved if route=="fixed" else world.snapshot()
+        # Compute poses once so all methods replay identical input.
+        var path := []
+        for i in range(-warm,events):
+            path.append(Routes.pose(scene,route,i,events,base))
         for block in Bench.ORDER.size():
-            world.home()
-            world.set_method(Bench.ORDER[block])
-            if cancel:
+            if cancel or not world.set_method(Bench.ORDER[block]):
+                cancel=true
                 break
+            Routes.apply(world,path[0],true)
             ui.sync()
-            ui.progress.text = "%s   ·   %s   ·   %d / 4" % [NAMES[scene],("Lie 2" if world.mode=="surface" else "Malla"),block+1]
-            var start := world.snapshot()
-            var row := {"scenario":scene,"mode":world.mode,"block":block+1,"start":start,
-                "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[]}
+            ui.progress.text = "%s   ·   %s   ·   %d / %d" % [NAMES[scene],Bench.TITLES[world.mode],block+1,Bench.ORDER.size()]
             for i in warm:
-                Bench.move(world,i-warm,events,start.yaw,start.distance)
+                Routes.apply(world,path[i])
                 await RenderingServer.frame_post_draw
                 if cancel:
                     break
+            if cancel:
+                break
+            Routes.apply(world,path[warm])
+            var row := {"scenario":scene,"mode":world.mode,"block":block+1,"start":world.snapshot(),
+                "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[],
+                "camera":[],"visible_primitives":[],"shadow_primitives":[],"visible_calls":[],"shadow_calls":[]}
             row.memory_before = Bench.memory()
             var last := Time.get_ticks_usec()
             for i in events:
+                if i>0:
+                    Routes.apply(world,path[warm+i])
+                await RenderingServer.frame_post_draw
                 if cancel:
                     break
-                Bench.move(world,i,events,start.yaw,start.distance)
-                await RenderingServer.frame_post_draw
                 var now := Time.get_ticks_usec()
                 row.frame_ms.append((now-last)/1000.0)
                 last=now
@@ -219,11 +255,17 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
                 row.viewport_gpu_ms.append(gpu if gpu>0 and is_finite(gpu) else null)
                 row.viewport_cpu_ms.append(cpu if cpu>0 and is_finite(cpu) else null)
                 row.logical_triangles.append(world.triangles)
+                row.camera.append(Routes.record(world))
+                row.visible_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+                row.shadow_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
+                row.visible_calls.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
+                row.shadow_calls.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
             row.memory_after = Bench.memory()
             output.blocks.append(row)
         if cancel:
             break
         output.summary.append({"title":NAMES[scene],"count":World.COUNTS[scene],
+                "cube":Bench.aggregate(output.blocks,scene,"cube"),
                 "surface":Bench.aggregate(output.blocks,scene,"surface"),
                 "mesh":Bench.aggregate(output.blocks,scene,"mesh")})
     world.restore(saved)
@@ -232,7 +274,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     output.complete=not cancel
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie2-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie21-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()

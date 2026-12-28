@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 01 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 02 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -12,13 +12,13 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
-PACKAGE = 'org.lieengine.radial.lab01'
-VERSION = '2.0.0-lab.1'
-CODE = 20001
+PACKAGE = 'org.lieengine.radial.lab02'
+VERSION = '2.1.0-lab.2'
+CODE = 20102
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.1')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
     text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')
@@ -47,7 +47,7 @@ def verify(stage, sdk, output):
                 raise ValueError('Corrupt file in APK ' + name)
         if apk.read('assets/ATTRIBUTION.txt') != (stage/'ATTRIBUTION.txt').read_bytes():
             raise ValueError('Wrong attribution')
-        if any(name.startswith(('assets/smoke.gd','assets/check.gd')) for name in apk.namelist()):
+        if any(name.startswith(('assets/smoke.gd','assets/check.gd','assets/test_')) for name in apk.namelist()):
             raise ValueError('Test script in APK')
         if {name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('.so')} != {'arm64-v8a'}:
             raise ValueError('Unexpected native libraries')

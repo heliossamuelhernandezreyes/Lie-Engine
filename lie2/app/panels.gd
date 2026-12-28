@@ -22,8 +22,9 @@ var dialog := AcceptDialog.new()
 var save_dialog := FileDialog.new()
 var stage := Control.new()
 var header := HBoxContainer.new()
+var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.json"
+var file_name := "Lie-Engine-2.1.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -53,11 +54,15 @@ func action(title: String, op: String, value, x: int, y: int, w: int, h: int=48)
     var btn := Button.new()
     btn.text=title
     btn.focus_mode=FOCUS_NONE
-    btn.add_theme_font_size_override("font_size",17)
+    btn.add_theme_font_size_override("font_size",16 if op=="mode" else 17)
     btn.add_theme_stylebox_override("disabled",panel_style(Color("#182c36")))
     btn.add_theme_color_override("font_disabled_color",Color("#607985"))
     btn.pressed.connect(func(): lab.command("stop" if op=="compare" and lab.busy else op,value))
-    put(rail,btn,x,y,w,h)
+    if op=="route":
+        btn.custom_minimum_size=Vector2(w,h)
+        choices.add_child(btn)
+    else:
+        put(rail,btn,x,y,w,h)
     buttons.append([btn,op,value])
 
 func paint(btn: Button, accent: Color) -> void:
@@ -101,11 +106,17 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  01",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.1",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  02",15,AMBER))
     header.add_spacer(false)
     header.add_child(format_label(pixel,"",17,MUTED))
     header.add_child(format_label(fps,"",21,MINT))
+    add_child(choices)
+    choices.alignment=BoxContainer.ALIGNMENT_CENTER
+    choices.add_theme_constant_override("separation",10)
+    choices.add_child(format_label(Label.new(),"CÁMARA   ",15,MUTED))
+    for i in 3:
+        action(lab.Routes.LABELS[i],"route",lab.Routes.IDS[i],0,0,151,46)
     add_child(foot)
     foot.add_theme_constant_override("separation",16)
     foot.add_child(format_label(tris,"",17,WHITE))
@@ -118,8 +129,8 @@ func setup(controller, frame: TextureRect) -> void:
         action(["Ladrillo  ·  1","Muro  ·  200","Edificio  ·  1 000","Distrito  ·  10 000"][i],
             "scene",i,18+178*(i%2),46+55*(i/2),170)
     label("SUPERFICIE",15,MUTED,18,160,240)
-    for i in 3:
-        action(["Lie 2","Malla","Original"][i],"mode",lab.METHODS[i],18+118*i,193,112)
+    for i in 4:
+        action(lab.Bench.TITLES[lab.METHODS[i]],"mode",lab.METHODS[i],18+89*i,193,81)
     label("RESOLUCIÓN DEL VISOR",15,MUTED,18,254,320)
     for i in 3:
         action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,287,112)
@@ -141,12 +152,12 @@ func setup(controller, frame: TextureRect) -> void:
     var line := ColorRect.new()
     line.color=CHIP
     put(rail,line,18,498,348,1)
-    put(rail,format_label(progress,"Lie 2 y malla  ·  misma cámara",16,MUTED),18,509,348,29)
+    put(rail,format_label(progress,"Mismo recorrido para los tres",16,MUTED),18,509,348,29)
     progress.clip_text=true
-    action("Comparar escena","compare",0,18,548,348,54)
+    action("Comparar los 3","compare",0,18,548,348,54)
     action("Medir las 4","all",0,18,613,170,50)
     action("Resultados","results",0,196,613,170,50)
-    dialog.title="Lie Engine 2   /   Resultados"
+    dialog.title="Lie Engine 2.1   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
     var copy := dialog.add_button("Copiar JSON",true,"copy")
@@ -172,13 +183,15 @@ func setup(controller, frame: TextureRect) -> void:
 
 func arrange() -> void:
     var left := size.x-SIDE-56
-    var height := minf(left/1.6,size.y-152.0)
+    var height := minf(left/1.6,size.y-190.0)
     var width := height*1.6
-    stage.position=Vector2(24+(left-width)*0.5,(size.y-height)*0.5+4)
+    stage.position=Vector2(24+(left-width)*0.5,70+(size.y-190.0-height)*0.5)
     stage.size=Vector2(width,height)
     header.position=Vector2(24,14)
     header.size=Vector2(left,50)
-    foot.position=Vector2(24,size.y-60)
+    choices.position=Vector2(24,size.y-110)
+    choices.size=Vector2(left,46)
+    foot.position=Vector2(24,size.y-57)
     foot.size=Vector2(left,42)
     rail.position=Vector2(size.x-SIDE-16,(size.y-682)*0.5)
     rail.size=Vector2(SIDE,682)
@@ -190,10 +203,10 @@ func sync() -> void:
         var op: String=item[1]
         var v=item[2]
         var active: bool = ((op=="scene" and w.scenario==v) or (op=="mode" and w.mode==v) or
-            (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
-        b.disabled=(lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty())
+            (op=="route" and lab.route==v) or (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
+        b.disabled=(op=="all" and lab.route=="fixed") or (lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty())
         if op=="compare":
-            b.text="Detener prueba" if lab.busy else "Comparar escena"
+            b.text="Detener prueba" if lab.busy else "Comparar los 3"
         paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
     lamp.editable=not lab.busy
     lamp.set_value_no_signal(w.light_angle)
@@ -201,17 +214,19 @@ func sync() -> void:
     telemetry()
 
 func telemetry() -> void:
-    fps.text="A / B" if lab.busy else ("%d FPS" % Engine.get_frames_per_second() if Time.get_ticks_msec()>1200 and Engine.get_frames_per_second()>1 else "— FPS")
+    fps.text="Midiendo" if lab.busy else ("%d FPS" % Engine.get_frames_per_second() if Time.get_ticks_msec()>1200 and Engine.get_frames_per_second()>1 else "— FPS")
     pixel.text="%d × %d" % [lab.view.size.x,lab.view.size.y]
     var n: int = lab.world.groups.size()
-    tris.text="%d triángulos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
+    tris.text="%d triángulos lógicos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
     detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
+    if lab.route=="fixed":
+        detail.text="Se medirá el encuadre actual"
     if lab.busy:
         detail.text="Midiendo tiempos por cuadro"
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.1-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 
