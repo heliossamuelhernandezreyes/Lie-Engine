@@ -223,6 +223,29 @@ func run() -> void:
         check(lab.command("mode",method),"close method")
         await capture("near-"+method)
     check(lab.command("mode","cube"),"cube near")
+    # Check the actual high-resolution view that triggered the phone
+    # investigation, independently from the shorter 640x400 timing trials.
+    check(lab.command("resolution",1280),"1280 near")
+    report.high_resolution=[]
+    for step in [0,20]:
+        var pose:=Demo.Routes.pose(3,"close",step,40,w.snapshot())
+        Demo.Routes.apply(w,pose,true)
+        var sample:={"step":step,"camera":Demo.Routes.record(w),"light":w.light_angle}
+        var ctrl: Image
+        for method in ["mesh","surface","cube"]:
+            check(lab.command("mode",method),"high resolution method")
+            var img:=await capture("district-%02d-%s" % [step,method])
+            check(img.get_size()==Vector2i(1280,800),"near image resolution")
+            if method=="mesh":
+                ctrl=img
+            var diff:=compare(ctrl,img)
+            check(diff.coverage>img.get_width()*img.get_height()*0.7 and diff.mean_rgb>0.10 and diff.mae_rgb<0.08,"near image content")
+            sample[method]={"logical_triangles":w.triangles,"comparison_to_mesh":diff,
+                    "visible_primitives":lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+                    "shadow_primitives":lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)}
+        check(sample.cube.logical_triangles==120000 and sample.surface.logical_triangles==sample.mesh.logical_triangles,"1280 counts")
+        report.high_resolution.append(sample)
+    check(lab.command("resolution",640) and lab.command("reset"),"restore test resolution")
     var close_start:=w.snapshot()
     await lab.run_series(false,4,2)
     check(lab.latest.complete and lab.latest.route=="close" and lab.latest.blocks.size()==6,"near trial")

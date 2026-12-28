@@ -30,7 +30,11 @@ jobs:
           python -m pip install -r lie2/requirements.txt
           curl -fLsS --retry 3 --max-time 120 -o /tmp/brick.glb https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/6077f6801089403993f6a6612ff5739a.glb
           python lie2/tools/bake.py /tmp/brick.glb /tmp/lie2 | tee lie2-output/build.log
-          cp /tmp/lie2/bank/capture.json lie2-output/
+          cp /tmp/lie2/bank/capture.json /tmp/lie2/ATTRIBUTION.txt lie2-output/
+          # Keep generated radial samples with the run to audit numerical
+          # differences between builders. They are never checked into Git.
+          mkdir lie2-output/radial
+          cp /tmp/lie2/bank/radial-*.bin lie2-output/radial/
           python lie2/tests/geometry.py /tmp/lie2/bank lie2-output/geometry.json
           python lie2/tests/cube_trace.py /tmp/lie2/bank lie2-output/cube_trace.json
       - name: Render original, cube, radial and decimated mesh with Godot Mobile
