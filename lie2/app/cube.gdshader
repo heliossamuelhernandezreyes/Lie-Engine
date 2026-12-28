@@ -11,6 +11,7 @@ uniform highp vec3 half_extent;
 varying highp vec3 box_exit;
 varying highp mat3 local_to_view;
 varying float tint;
+varying flat vec2 step_params;
 
 float radius_of(vec3 q) {
     vec3 a = abs(q);
@@ -31,6 +32,10 @@ void vertex() {
     box_exit = VERTEX / half_extent;
     local_to_view = mat3(MODELVIEW_MATRIX);
     tint = INSTANCE_CUSTOM.r;
+    // One rule for the whole brick, independent of which face rasterized.
+    float z = (PROJECTION_MATRIX[3][3] > 0.5) ? 1.0 : max(-MODELVIEW_MATRIX[3].z, 0.001);
+    float size_px = half_extent.x * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) / z;
+    step_params = size_px >= 96.0 ? vec2(0.016, 0.00115) : vec2(0.035, 0.015);
 }
 
 void fragment() {
@@ -49,10 +54,10 @@ void fragment() {
     float hi = 0.0;
     float above = max(gap(p),0.0);
     float below = above;
-    for (int i=0; i<16; i++) {
+    for (int i=0; i<48; i++) {
         lo = hi;
         above = below;
-        hi = min(span, lo + min(0.035 + 0.015 * float(i), 0.16 * span));
+        hi = min(span, lo + min(step_params.x + step_params.y * float(i), 0.09 * span));
         below = gap(p+d*hi);
         if (below <= 0.0 || hi >= span) {
             break;

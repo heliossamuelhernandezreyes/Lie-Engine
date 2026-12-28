@@ -44,6 +44,66 @@ func compare(a: Image,b: Image) -> Dictionary:
     return {"iou":float(both)/maxi(union_count,1),"mae_rgb":err/(3*maxi(both,1)),
         "coverage":covered,"mean_rgb":avg/(3*maxi(covered,1))}
 
+# A green sheet intersects the brick. The visible brick mask now depends on
+# true hit depth as well as the silhouette. A box depth fails this test.
+func mask_overlap(a: Image, b: Image, floor_image: Image=null) -> Dictionary:
+    var both:=0
+    var source_count:=0
+    var cube_count:=0
+    for y in a.get_height():
+        for x in a.get_width():
+            var p:=a.get_pixel(x,y)
+            var q:=b.get_pixel(x,y)
+            var first:=p.g-p.r<0.2
+            var second:=q.g-q.r<0.2
+            if floor_image!=null:
+                var base:=floor_image.get_pixel(x,y)
+                first=base.g-p.g>0.045
+                second=base.g-q.g>0.045
+            source_count+=int(first)
+            cube_count+=int(second)
+            both+=int(first and second)
+    return {"source":source_count,"cube":cube_count,"iou":float(both)/maxi(source_count+cube_count-both,1)}
+
+func check_depth_shadow() -> void:
+    var w:=lab.world
+    w.home()
+    w.set_light(-48)
+    var sheet:=MeshInstance3D.new()
+    var quad:=QuadMesh.new()
+    quad.size=Vector2.ONE
+    sheet.mesh=quad
+    var green:=StandardMaterial3D.new()
+    green.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+    green.albedo_color=Color(0,1,0)
+    sheet.material_override=green
+    sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    w.camera.add_child(sheet)
+    sheet.position.z=-0.204
+    check(w.set_method("source"),"source depth")
+    var orig:=await capture("slice-source")
+    check(w.set_method("cube"),"cube depth")
+    report.slice=mask_overlap(orig,await capture("slice-cube"))
+    print("SLICE ",report.slice)
+    check(report.slice.source>1000 and report.slice.source<100000 and report.slice.iou>0.96,"oblique depth cut")
+    sheet.free()
+    w.stage_floor.position.y=-0.05
+    w.stage_floor.visible=true
+    w.distance=0.42
+    w.pitch=36.0
+    var node: MultiMeshInstance3D=w.groups[0].node
+    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+    check(w.set_method("source"),"original shadow")
+    orig=await capture("shadow-source")
+    check(w.set_method("cube"),"cube shadow")
+    var shadow:=await capture("shadow-cube")
+    node.visible=false
+    report.shadow=mask_overlap(orig,shadow,await capture("shadow-floor"))
+    print("SHADOW ",report.shadow)
+    check(report.shadow.source>1000 and report.shadow.iou>0.93,"cast shadow")
+    w.stage_floor.position.y=0.0
+    w.build(0)
+
 func run() -> void:
     if destination.is_empty() or RenderingServer.get_rendering_device()==null:
         printerr("Expected LIE2_EVIDENCE and a native Vulkan rendering device")
@@ -79,6 +139,7 @@ func run() -> void:
             check(row[method].iou>0.95 and row[method].mean_rgb>0.08 and row[method].mae_rgb<0.12,stem+" "+method)
         print("IMAGE ",JSON.stringify(row))
         report.views.append(row)
+    await check_depth_shadow()
     report.scenes = []
     for scene in 4:
         check(w.build(scene),"piece count")

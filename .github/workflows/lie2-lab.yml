@@ -32,7 +32,8 @@ jobs:
           python lie2/tools/bake.py /tmp/brick.glb /tmp/lie2 | tee lie2-output/build.log
           cp /tmp/lie2/bank/capture.json lie2-output/
           python lie2/tests/geometry.py /tmp/lie2/bank lie2-output/geometry.json
-      - name: Render original, radial and decimated mesh with Godot Mobile
+          python lie2/tests/cube_trace.py /tmp/lie2/bank lie2-output/cube_trace.json
+      - name: Render original, cube, radial and decimated mesh with Godot Mobile
         run: |
           set -eo pipefail
           sudo apt-get update -qq
@@ -44,7 +45,7 @@ jobs:
           chmod +x "$godot"
           "$godot" --headless --path /tmp/lie2 --editor --import --quit 2>&1 | tee lie2-output/import.log
           export LIE2_EVIDENCE="$PWD/lie2-output"
-          timeout 420 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee lie2-output/vulkan.log
+          timeout 750 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd 2>&1 | tee lie2-output/vulkan.log
           test -s lie2-output/smoke.json
           python lie2/tools/analyze.py lie2-output/trial.json --manifest lie2-output/capture.json >lie2-output/analysis.json
           if grep -E 'ERROR:|SCRIPT ERROR|SHADER ERROR|leaked at exit' lie2-output/*.log; then exit 1; fi

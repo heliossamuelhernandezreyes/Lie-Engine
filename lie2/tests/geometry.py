@@ -17,9 +17,8 @@ def read(path):
     assert np.isfinite(points).all() and faces.min()>=0 and faces.max()<n
     return points,faces
 
-def reconstruct(p, extent, depth):
+def radius(q, depth):
     # Bilinear lookup, clamped at face borders. GPU seam filtering can differ.
-    q=p/extent
     major=np.abs(q).argmax(1)
     axis=q[np.arange(len(q)),major]
     face=2*major+(axis<0)
@@ -35,7 +34,10 @@ def reconstruct(p, extent, depth):
     j,t=coord(v)
     r=((1-s)*(1-t)*depth[face,j,i] + (1-s)*t*depth[face,j+1,i] +
        s*(1-t)*depth[face,j,i+1]+s*t*depth[face,j+1,i+1])
-    return (p*r[:,None]).astype('<f4')
+    return r
+
+def reconstruct(p,extent,depth):
+    return (p*radius(p/extent,depth)[:,None]).astype('<f4')
 
 def cameras():
     a=(np.arange(224)+.5)/112-1
