@@ -1,19 +1,33 @@
-# Lie Engine 2.2 · Lab 03 · Lie Cube
+# Lie Engine 2.3 · Lab 04 · Un muro, un prisma
 
-El experimento compara el ladrillo de Lab 02 con dos modos de material fotográfico. En los tres se dibujan **12 triángulos por pieza**. El sólido es el escaneo Stratford de 500 000 triángulos reconstruido dentro de una caja. [Lab 02](https://github.com/heliossamuelhernandezreyes/Lie-Engine/tree/e7787c5b527db2d14dc77a4bad723ab44b6b6b29/lie2) conserva el ensayo anterior con Lie 2 y Malla.
+**Muro** permite cambiar entre **1 prisma** y **200 cubos** sin mover la cámara ni la luz. El primero dibuja toda la pared con ocho vértices y doce triángulos. El segundo muestra las mismas 200 piezas con el modo Auto de [Lab 03](https://github.com/heliossamuelhernandezreyes/Lie-Engine/tree/9df34fab4a1b053af9caba9bf4f9273a0c41d4a8/lie2). La comparación permite distinguir el ahorro de geometría de la velocidad que obtienes en el teléfono.
 
-La aplicación de prueba para Android ARM64 usa el paquete `org.lieengine.radial.lab03`, versión `2.2.0-lab.3`. Se puede instalar junto a las dos anteriores. Funciona sin conexión con Godot 4.7.2 Mobile y Vulkan. La firma es de depuración.
+La aplicación usa el paquete `org.lieengine.radial.lab04`, versión `2.3.0-lab.4`. Es una compilación de prueba para Android ARM64 con firma de depuración, independiente de las anteriores. Funciona sin conexión con Godot 4.7.2 Mobile y Vulkan.
 
 ## Probar en Android
 
-1. Selecciona **Ladrillo** y **Macro**. Alterna **Lab 02**, **Foto 1K**, **Auto** y **Original**. Cambia la luz para reconocer las pequeñas irregularidades y los puntos en los que cambia el brillo. El escaneo de referencia conserva el color de sus vértices. La nueva arcilla procede de otra fotografía.
-2. Usa **Cerca** con **Distrito** a **1280 × 800**. Para repetir la prueba del POCO X7 Pro, ajusta la luz a **95°** y pulsa **Medir las 4**. Verás los FPS medios y los tiempos por cuadro. Envíate el JSON antes de ejecutar otra prueba.
-3. **Comparar cubos** mide los tres primeros botones de material en la escena actual. **Medir las 4** incluye Ladrillo, Muro, Edificio y Distrito. Las rutas General y Cerca se repiten de forma idéntica. **Macro** mueve la cámara delante de un solo ladrillo, a unos 3.6 a 5.2 cm del plano frontal de la caja. Estas distancias usan la escala elegida para el experimento.
-4. Arrastra con un dedo para girar. Usa dos para mover y acercar. Un doble toque centra la escena. Para medir el encuadre exacto que elegiste, selecciona **Mi vista** y **Comparar cubos**. En escritorio también puedes usar el botón izquierdo para girar, el derecho para mover y la rueda para acercar.
-5. **Resultados** recupera la última serie completa. **Guardar JSON** y **Copiar JSON** permiten compartirla manualmente. El informe incluye modelo del equipo, adaptador gráfico, sistema y hora local. Detener la prueba o cambiar de aplicación cancela la serie en curso.
-6. Repite los recorridos varias veces con el mismo brillo y en condiciones parecidas. Revisa la vista de canto, el interior del edificio y el suelo bajo las sombras. Anota si hay saltos de detalle o calentamiento.
+1. Abre **Muro** y cambia entre **1 prisma** y **200 cubos**. En **General** revisa la pared entera y el contorno de la sombra. Acerca la cámara con dos dedos. Gira con uno.
+2. Selecciona **1280 × 800**, **Cerca** y luz a **95°** para repetir el recorrido del muro de Lab 02. Pulsa **Comparar muro**. Observa los FPS medios y el p95 en milisegundos. El 95 % de los cuadros tarda como máximo el tiempo marcado por el p95.
+3. Usa **Copiar JSON** o **Guardar JSON** antes de hacer otra medición. **Resultados** recupera la última serie terminada. El informe incluye modelo, adaptador gráfico, sistema y hora local. Detener la prueba o pasar a otra aplicación cancela la serie en curso.
+4. Repite la comparación con **Canto**. La cámara rodeará el extremo derecho. Mira los salientes de las hiladas alternas y los huecos entre piezas. Usa **Mi vista** para medir tu encuadre fijo. Repite cada prueba con un nivel de brillo y una temperatura del dispositivo parecidos.
+5. Con **General** o **Cerca**, **Medir las 4** prueba las cuatro escenas. En Ladrillo, Edificio y Distrito se conserva la comparación de Lab 03. Para ver la referencia escaneada, elige **Ladrillo** y **Original**. **Macro** permite acercarse a esa pieza. En escritorio usa el botón izquierdo para girar, el derecho para mover y la rueda para acercar.
 
-## Qué se compara
+## Cómo se guarda la pared
+
+| Muro de 20 × 10 | 200 cubos | 1 prisma |
+| --- | ---: | ---: |
+| Ladrillos que representa | 200 | 200 |
+| Grupos del muro | 8 | 1 |
+| Triángulos lógicos por pasada antes de recortes | 2 400 | 12 |
+| Detalle de material por cara del ladrillo | 1024 × 1024 | 1024 × 1024 |
+
+Al iniciar, `world.gd` toma las mismas poses y variaciones de los ocho grupos, de 25 piezas cada uno. Crea una tabla de 20 × 10 con un valor RGBA de cuatro números de 32 bits por ladrillo. Guarda brillo, variación de cocción, pátina y dos giros codificados en el cuarto canal. Las posiciones se deducen del paso de 202 × 59 mm y del desfase de media pieza entre hiladas. Los 3 200 bytes corresponden únicamente a la tabla. La textura de las caras, la malla, las asignaciones de Godot y los mapas de sombras ocupan memoria adicional. Al cambiar de método se quita la representación anterior de la escena.
+
+El shader `wall_trace.gdshaderinc` recorre las celdas atravesadas por el rayo en orden de profundidad, ajustando el desplazamiento de cada hilada. Recorta el trayecto al volumen de cada candidato. Busca la primera superficie con el mismo campo radial, refinamiento y filtro de distancia que Auto. Si encuentra una junta abierta puede continuar hasta otra pieza. Si no hay impacto deja ver el fondo. El punto obtenido determina la profundidad, la iluminación y la sombra direccional. Se conservan el grano, la rugosidad y los mapas de normales de Lab 03. Hay un máximo de 42 visitas a celdas por rayo en esta distribución y hasta 48 pasos de búsqueda por candidato.
+
+La prueba se limita a una pared recta de una pieza de espesor y sin mortero. Edificio y Distrito conservan ladrillos separados. Los huecos de puertas y ventanas aún requieren otra distribución. Las vistas rasantes pueden exigir más trabajo por píxel y el prisma reduce las oportunidades de descartar grupos completos. El 99.5 % de reducción solo describe los triángulos asignados al muro. La comprobación del rendimiento frente a las 200 piezas requiere mediciones en el equipo de destino.
+
+## Materiales y controles de Lab 03
 
 | Modo de cubo | Mapas por cara | Reconstrucción |
 | --- | --- | --- |
@@ -31,14 +45,14 @@ Se conserva parte del color de Stratford. La normal GL perturba las normales geo
 
 La primera prueba de Macro daba un aspecto borroso a la arcilla. En la versión final el grano se extrae de las frecuencias altas de luminancia y pendiente de una de las diez regiones y se mezcla en los tres ejes del objeto. Se usa un mosaico de 512 × 384 con repetición cada 4 × 3 cm. La intensidad sube de forma gradual de 460 a 1200 píxeles de ancho estimado de la pieza. A esa distancia la capa solo modula luz y color. Las marcas pueden repetirse en vistas muy próximas.
 
-El banco fotográfico utiliza 60.75 MiB de muestras sin comprimir. Con todos sus niveles de detalle son unos 81 MiB de datos de textura, además del banco anterior y los recursos del motor. Ambos modos nuevos comparten los mismos tres mapas cúbicos y la textura de grano. Auto reduce la frecuencia de muestreo del relieve lejano, pero mantiene los datos residentes. Hay que medir el efecto en cada GPU.
+El banco fotográfico utiliza 60.75 MiB de muestras sin comprimir. Con todos sus niveles de detalle son unos 81 MiB de datos de textura, además del banco anterior y los recursos del motor. Foto 1K, Auto y el prisma comparten los mismos tres mapas cúbicos y la textura de grano. Auto reduce la frecuencia de muestreo del relieve lejano, pero mantiene los datos residentes. Hay que medir el efecto en cada GPU.
 
 
 ## Control de profundidad de Lab 03
 
 El primer ensayo de desplazamiento de ±0.25 mm falló el criterio de profundidad de 0.35 mm en la vista a 300° de giro y −47° de inclinación. El p95 llegó a 0.399 mm. Después de ensayar intensidades intermedias se fijó el límite en ±0.15 mm. En ocho vistas por CPU de 224 × 224 con paso fino, el peor p95 observado fue de 0.306 mm y el menor solapamiento de siluetas (IoU) fue de 99.619 %. Todavía hay errores locales, con un p99 de hasta 3.58 mm. El cálculo usa los píxeles comunes y compara contra la malla original. Estos valores describen la forma con el paso fino. La nitidez, el color, el nivel adaptativo lejano y el rendimiento en el teléfono requieren evaluaciones separadas.
 
-## Geometría por escena
+## Geometría por escena con cubos individuales
 
 
 | Escena | Piezas | Grupos | Lie Cube en todo momento | Lie 2 y Malla al centrar General a 960 × 600 |
@@ -62,14 +76,14 @@ La técnica depende de un radio exterior por dirección. Pierde cavidades oculta
 
 ## Cómo leer los datos
 
-Cada escena sigue el orden Lab 02, Foto 1K, Auto, Auto, Foto 1K, Lab 02. Cada bloque recorre 12 cuadros de calentamiento y 40 medidos. La serie de cuatro escenas suma 960 muestras medidas y 288 cuadros de calentamiento. Cada técnica recibe 80 muestras por escena. La trayectoria se calcula una vez por escena y se repite en cada bloque. La luz conserva la dirección elegida antes de medir.
+En Muro se alternan 1 prisma, 200 cubos, 200 cubos y 1 prisma. Las otras tres escenas siguen el orden Lab 02, Foto 1K, Auto, Auto, Foto 1K y Lab 02. Cada bloque de la aplicación recorre 12 cuadros de calentamiento y 40 medidos. La serie de cuatro escenas suma 22 bloques con 880 muestras medidas y 264 cuadros de calentamiento. Cada técnica recibe 80 muestras por escena. La trayectoria se calcula una vez por escena y se repite en cada bloque. La luz conserva la dirección elegida antes de medir.
 
 - `frame_ms` mide intervalos entre señales de fin de dibujo. Incluye la interfaz, las esperas y la planificación de cuadros. El resumen calcula los FPS como 1000 veces el número de cuadros dividido por la suma de sus intervalos en milisegundos.
 - `viewport_gpu_ms` y `viewport_cpu_ms` son tiempos del visor que pueden llegar con retraso. Una lectura ausente se guarda como `null`. La mediana es p50 y el p95 usa rango más cercano por exceso.
 - `camera` conserva giro, inclinación, distancia y las tres coordenadas del punto de enfoque por cuadro. `logical_triangles` registra la geometría asignada. Los campos `visible_primitives`, `shadow_primitives`, `visible_calls` y `shadow_calls` proceden directamente de los contadores del visor. Pueden incluir otras superficies y reflejar cuadros anteriores.
 - `memory_before` y `memory_after` registran en bytes la memoria estática de Godot y las asignaciones del dispositivo gráfico. La caché es compartida. `original_loaded` indica si el usuario ya cargó el escaneo de referencia. Estos datos no permiten atribuir memoria a cada método ni medir PSS, temperatura o potencia.
 
-El analizador acepta informes `lie2-lab/1`, `lie2-lab/2` y `lie2-lab/3`. Verifica el orden de los bloques, las muestras, los presupuestos de geometría y los percentiles. A partir de Lab 02 también verifica la cámara de cada muestra y el presupuesto fijo de Lie Cube.
+El analizador acepta informes `lie2-lab/1`, `lie2-lab/2`, `lie2-lab/3` y `lie2-lab/4`. Lab 04 incluye los órdenes por escena en `orders` y la huella de la tabla en `wall_layout`. En Muro, `wall` significa 1 prisma y `auto` corresponde a 200 cubos. Verifica el orden de los bloques, las muestras, los presupuestos de geometría y los percentiles. A partir de Lab 02 también verifica la cámara de cada muestra y el presupuesto fijo de Lie Cube.
 
 Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 
@@ -115,7 +129,8 @@ export LIE2_EVIDENCE="$work/evidence"
 mkdir -p "$LIE2_EVIDENCE"
 "$GODOT" --headless --path "$work/lab" --script res://test_routes.gd
 "$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd
-for route in trial fixed close macro; do
+python lie2/tests/wall_layout.py "$work/lab" "$LIE2_EVIDENCE/wall-close.json"
+for route in trial fixed close macro edge wall-close; do
     python lie2/tools/analyze.py "$LIE2_EVIDENCE/$route.json" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
 done
 ```
@@ -126,10 +141,49 @@ Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools y build-
 
 ```bash
 keytool -genkeypair -keystore "$work/lab.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Lie Engine 2 Laboratory,O=Lie,C=MX'
-python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.2-Lab-03.apk"
+python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.3-Lab-04.apk"
 ```
 
 El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos. La firma se genera localmente y cambia si cambia la llave.
+
+## Lab 04 · Resultados del muro
+
+[Prueba con Godot 4.7.2 Mobile y Vulkan](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52291350237) en Linux con llvmpipe (LLVM 22.1.2, 256 bits). En cada una de las siete vistas a 1280 × 800 se desactivó el suelo para aislar la pared. Godot contó **una llamada de dibujo visible con 12 triángulos y otros 12 en la pasada de sombras** para el prisma. El contador del visor con suelo puede sumar dos triángulos y una llamada.
+
+| Vista | Giro | Luz | IoU de silueta | Diferencia media por canal de 0 a 255 |
+| --- | ---: | ---: | ---: | ---: |
+| General | 15° | -38° | 99.99932 % | 0.766 |
+| Cerca | 38° | 95° | 100.00000 % | 0.094 |
+| Extremo derecho | 90° | 35° | 100.00000 % | 0.231 |
+| Cara posterior | 148° | 136° | 100.00000 % | 0.201 |
+| Extremo izquierdo | -83° | -95° | 99.99942 % | 0.232 |
+| Desde arriba | 4° | 12° | 99.99958 % | 0.209 |
+| Frontal | 0° | 0° | 100.00000 % | 0.078 |
+
+Se comparan los mismos 200 ladrillos en Auto y en el prisma. La intersección sobre unión (IoU) mide la coincidencia de las zonas opacas de ambas imágenes. La diferencia RGB se calcula solo donde ambas son opacas. La máscara de sombra aislada coincidió en 100.000 % y el corte de profundidad con un plano en 100.000 %. Son pruebas de encuadres concretos. El color, la silueta y la profundidad pueden diferir en otros ángulos. El escaneo original de 500 000 triángulos se usa como referencia de una sola pieza.
+
+En la revisión independiente de la cuadrícula, 32 768 rayos cruzaron 307 617 cajas de ladrillo sin que el recorrido omitiera ninguna de esas intersecciones. El máximo observado fue de 34 visitas. Esta comprobación en CPU se limita a la selección de cajas. Las pruebas de recorridos revisaron 8 880 posiciones de cámara sin fallos.
+
+### Tiempos en Linux con trazado por software
+
+| Ruta | Visor | Modo | Cuadros | Cuadro p50 (ms) | Cuadro p95 (ms) | FPS medios |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| General | 640 × 400 | 1 prisma | 12 | 42.49 | 44.49 | 23.76 |
+| General | 640 × 400 | 200 cubos | 12 | 56.63 | 59.66 | 17.81 |
+| Canto | 640 × 400 | 1 prisma | 16 | 52.26 | 54.84 | 20.25 |
+| Canto | 640 × 400 | 200 cubos | 16 | 76.44 | 85.83 | 13.40 |
+| Cerca | 1280 × 800 | 1 prisma | 80 | 152.84 | 159.21 | 6.54 |
+| Cerca | 1280 × 800 | 200 cubos | 80 | 188.12 | 217.26 | 5.22 |
+
+En Cerca, la mediana del intervalo entre cuadros bajó un 18.8 % y el p95 un 26.7 % con el prisma. Se usaron los ajustes de la aplicación para Android, con 95° de luz y cuatro bloques que suman 80 cuadros medidos por método. General y Canto fueron controles más breves a 640 × 400. Estos tiempos incluyen la interfaz y las esperas de una máquina virtual compartida. Falta medir en la GPU Mali del teléfono. Una sola serie no establece una ventaja sostenida, térmica o de consumo.
+
+### Identidad de los datos
+
+En la [primera ejecución](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52290296827) los mapas recompilados desde las mismas fuentes diferían del paquete de Lab 03. En el banco básico de 512, por ejemplo, cambiaron 26 de los 1 572 864 radios. La segunda ejecución guardó también los 19 mapas fotográficos para verificar los derivados exactos. Los 52 binarios de la prueba final coinciden con los incluidos en el APK y el proyecto de Lab 04. La segunda ejecución reprodujo también el conjunto de Lab 03.
+
+- [Revisión de prueba](https://github.com/heliossamuelhernandezreyes/Lie-Engine/tree/f742f2c39e504f7c8690f352bf75eb434815caf8/lie2)
+- SHA-256 del APK de depuración de Lab 04 `9d8ea2a351328a4f444e101bea9bcdb305524d525b40ef7d34ca454a08c85249`
+- SHA-256 de la tabla de 200 piezas `f12977b4d49e858427cbac117ca6ff836f049cbb2907d440b093646577553dee`
 
 ## Lab 03 · Resultados de integración
 
