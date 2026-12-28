@@ -131,6 +131,25 @@ python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROI
 
 El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos. La firma se genera localmente y cambia si cambia la llave.
 
+## Lab 03 · Resultados de integración
+
+[Prueba de Godot 4.7.2 Mobile con Vulkan en Linux](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52244983728). La ejecución usó llvmpipe por software. Se compararon las siluetas de cuatro ángulos con iluminación variable a 960 × 600 frente a la malla original, además de una sombra aislada y del corte de la pieza con un plano.
+
+| Medición | Resultado |
+| --- | ---: |
+| Menor intersección sobre unión de siluetas en Foto 1K | 99.745 % |
+| Menor intersección sobre unión de siluetas en Auto | 99.745 % |
+| Corte con el plano de prueba en Foto 1K | 99.681 % |
+| Sombra direccional en Auto | 99.899 % |
+
+Estos porcentajes solo expresan coincidencia de máscaras. La textura cambia deliberadamente. Con el encuadre de Macro y la luz a −54°, Auto y Foto 1K dieron el mismo RGB píxel por píxel. En los dos encuadres de Distrito la diferencia media absoluta entre ambos fue de 0.092 y 0.024 por canal en una escala de 0 a 255. La forma base y algunas manchas se repiten en el muro, y en los ángulos rasantes pueden verse pequeñas líneas o irregularidades. Las sombras conservan las limitaciones de la representación radial. El ensayo incluyó 7 800 combinaciones de cámara, modo, escena y resolución en las pruebas de rutas. Los recorridos renderizados son más cortos y prueban la integración de las cuatro opciones de cámara, los gestos, las métricas y la exportación de resultados. Los dos encuadres cercanos de Distrito a 1280 × 800 conservaron 120 000 triángulos lógicos en los tres modos de cubo. Los 52 archivos de datos se reprodujeron con las mismas huellas del APK.
+
+Las cifras de una GPU física con Lab 02 sirven como antecedente. La versión 2.2 requiere su propia medición en Android, en particular al utilizar las texturas adicionales. Para comparar el relieve y el filtro a distancia conviene comenzar por los tres primeros modos en el mismo recorrido.
+
+- Revisión del código probado `6e3de3bb3aa2b301c92ed7227e425be3180acd57`
+- SHA-256 del manifiesto de fotografía en el APK `5cd0348ce597f6e877f602a3624b58f6a6c5b6eac41ba62d573aedb351250fbf`
+- SHA-256 del instalador de Lab 03 `464e5b8aa4ab8cb8764476b9105daab85b55a43b3ce9878bb4549b9f0c655e3a`
+
 ## Lab 02 · Validación de Lie Cube
 
 El [primer prototipo](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52219300787) perdía fragmentos del contorno en vistas rasantes. En la prueba geométrica de ocho cámaras su peor coincidencia de silueta fue 98,66 % y su peor p99 de error de profundidad llegó a unos 14,4 mm. Se redujo el paso de avance, sobre todo en las piezas grandes en pantalla y en las esquinas. Se mantuvo la caja de doce triángulos. La versión final todavía puede omitir un primer cruce estrecho.
@@ -165,7 +184,7 @@ La [prueba de integración con Vulkan por software](https://github.com/heliossam
 | General | 12 | 268,63 ms | 158,23 ms | 155,54 ms |
 | Cerca | 8 | 167,17 ms | 488,23 ms | 501,77 ms |
 
-Son intervalos por cuadro en una ejecución breve en Linux. La posición relativa de los métodos cambió al acercarse. Queda por medir el resultado en Mali, con especial atención al tiempo de GPU, los cuadros lentos y la estabilidad de los bordes en movimiento.
+Son intervalos por cuadro en una ejecución breve en Linux. La posición relativa de los métodos cambió al acercarse. En ese momento faltaba medir el resultado en Mali, con especial atención al tiempo de GPU, los cuadros lentos y la estabilidad de los bordes en movimiento.
 
 Una [segunda ejecución](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52220671113) mantuvo el mismo orden relativo a 640 × 400. También se renderizaron dos tomas estáticas a 1280 × 800, una a cada lado del muro. Con los niveles de detalle reiniciados al cambiar de método, Lie 2 y Malla asignaron 23 492 352 y 28 955 136 triángulos respectivamente para las tomas exterior e interior. Lie Cube asignó 120 000 en ambas. Los valores estáticos pueden variar frente al recorrido por la histéresis. La diferencia media absoluta de color de Lie Cube frente a Malla en los píxeles comunes fue de 1,08 y 0,51 por canal en escala de 0 a 255. La malla simplificada es un control. El escaneo completo solo se compara en el escenario de una pieza.
 
@@ -211,4 +230,4 @@ El mayor valor de memoria gráfica observado al cierre de un bloque fue 108,3 Mi
 
 - Revisión de código probada `a8c8aa5db98e3af2479182f961398460e97a7b26`
 - SHA-256 del manifiesto `08d11b28fd3c4588dfe40247a0804d868ac7b458a8eae7374d319480130c7632`
-- SHA-256 del APK de depuración de esta entrega `070d57c123433d2a7c197445005f07c6ac42a625ffcf297975387076a6608760`
+- SHA-256 del APK de depuración de Lab 02 `070d57c123433d2a7c197445005f07c6ac42a625ffcf297975387076a6608760`
