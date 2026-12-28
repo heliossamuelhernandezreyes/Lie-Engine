@@ -86,7 +86,21 @@ func load_photographic() -> bool:
     if not record is Dictionary or record.get("schema")!="lie2.photo.v1" or record.get("scan_sha256")!=EXPECTED or record.get("resolution")!=1024 or record.get("extents")!=manifest.extents:
         fault = "Falta el material fotográfico de Lab 03."
         return false
+    if record.get("grain_size") != [512.0,384.0] or record.get("bytes",{}).get("grain.bin") != 512*384*4:
+        fault = "Falta la textura de poros de Lab 03."
+        return false
     photographic = record
+    var raw := read_verified("grain.bin",true)
+    if not fault.is_empty():
+        return false
+    var tile := Image.create_from_data(512,384,false,Image.FORMAT_RGBA8,raw)
+    if not tile or tile.generate_mipmaps() != OK:
+        fault = "No se pudo cargar el detalle de la arcilla."
+        return false
+    var grain := ImageTexture.create_from_image(tile)
+    if not grain:
+        fault = "No se pudo crear la textura de poros."
+        return false
     var color := cube("rgb",false,true)
     var normals := cube("normal",false,true)
     var radius := cube("radial",true,true)
@@ -100,6 +114,7 @@ func load_photographic() -> bool:
         mat.set_shader_parameter("radius_map",radius)
         mat.set_shader_parameter("half_extent",extent)
         mat.set_shader_parameter("adaptive",method=="auto")
+        mat.set_shader_parameter("grain_map",grain)
         materials[method]=mat
         meshes[method]=load_geometry("surface-6",mat)
         if not meshes[method] or meshes[method].surface_get_array_index_len(0)!=36:

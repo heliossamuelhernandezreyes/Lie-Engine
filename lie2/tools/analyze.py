@@ -40,7 +40,7 @@ def analyze(r, manifest=None, photos=None):
     order = ['cube',*ORDER,'cube'] if cube else ORDER
     if photo:
         order = ['cube','photo','auto','auto','photo','cube']
-        check(r['photo_resolution']==1024 and len(r['photo_bank'])==18, 'Wrong photo bank')
+        check(r['photo_resolution']==1024 and len(r['photo_bank'])==19 and 'grain.bin' in r['photo_bank'], 'Wrong photo bank')
         if photos:
             check(r['photo_bank']==photos['sha256'] and r['scan_sha256']==photos['scan_sha256'], 'Photo bank mismatch')
     m = len(order)

@@ -48,7 +48,7 @@ def verify(stage, sdk, output):
         record_photo = apk.read('assets/photo/photo.json')
         photo = json.loads(record_photo)
         if (record_photo != (stage/'photo/photo.json').read_bytes() or photo['scan_sha256']!=manifest['scan_sha256']
-                or len(photo['sha256'])!=18 or photo['input']!=json.loads((Path(__file__).resolve().parents[1]/'red-brick-8k.json').read_text())):
+                or len(photo['sha256'])!=19 or 'grain.bin' not in photo['sha256'] or photo['input']!=json.loads((Path(__file__).resolve().parents[1]/'red-brick-8k.json').read_text())):
             raise ValueError('Wrong photo bank')
         for name, sha in photo['sha256'].items():
             if hashlib.sha256(apk.read('assets/photo/' + name)).hexdigest() != sha:

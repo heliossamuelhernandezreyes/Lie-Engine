@@ -41,8 +41,8 @@ def patches(root):
         height = maps['Displacement']
         high = height-gaussian_filter(height, 14)
         # Absolute wall height is not calibrated. Cap radial perturbation to
-        # 0.25 mm, preserve long-wave shape from the object scan.
-        mm = .25*np.tanh(high*62)
+        # 0.15 mm, preserve long-wave shape from the object scan.
+        mm = .15*np.tanh(high*62)
         wear = np.clip((srgb[:,:,2]-.24)*4 - high*6, 0, 1)
         atlas[rect] = np.dstack((linear, maps['Rough'], slope, mm, wear))
     return atlas
@@ -120,6 +120,30 @@ def shade(temp, dest, side, extent, atlas):
     altered.tofile(dest/f'radial-{side}.bin')
 
 
+def grain(dest, atlas):
+    """Tile only the high-frequency signal, with a 32-texel overlap."""
+    src = atlas[PATCHES[3][1]]
+    luma = src[:,:,:3] @ np.array([.2126,.7152,.0722],np.float32)
+    signal = np.dstack((src[:,:,4],-src[:,:,5],luma))
+    signal -= gaussian_filter(signal,(2.4,2.4,0))
+    signal /= np.array([.45,.45,.08], np.float32)
+    # Consecutive sections of the same brick form a continuous 2D cycle.
+    w = (np.arange(32,dtype=np.float32)+.5)/32
+    w = w*w*(3-2*w)
+    bands = [signal[12:236,i:i+544].copy() for i in (32,608)]
+    rows = []
+    for i, strip in enumerate(bands):
+        row = strip[:192].copy()
+        row[:32] = (1-w[:,None,None])*bands[1-i][192:] + w[:,None,None]*row[:32]
+        rows.append(row)
+    strip = np.vstack(rows)
+    tile = strip[:,:512].copy()
+    tile[:,:32] = (1-w[None,:,None])*strip[:,512:] + w[None,:,None]*tile[:,:32]
+    encoded = np.full((384,512,4), 255, np.uint8)
+    encoded[:,:,:3] = np.rint(127.5*(1+np.clip(tile,-1,1)))
+    encoded.tofile(dest/'grain.bin')
+
+
 def build(scan, images, root):
     lock = material.sources(images)
     original = json.loads((root/'bank/capture.json').read_text())
@@ -130,6 +154,7 @@ def build(scan, images, root):
     dest = root/'photo'
     dest.mkdir(exist_ok=True)
     atlas = patches(images)
+    grain(dest, atlas)
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         records = bake.capture(temp, v, f, c, n, extent, resolution=N)
@@ -137,11 +162,11 @@ def build(scan, images, root):
             shade(temp, dest, face, extent, atlas)
             print('Photo face', face, flush=True)
     meta = dict(schema='lie2.photo.v1', resolution=N, scan_sha256=bake.SCAN, extents=extent.tolist(),
-                input=lock, patches_1024=PATCHES, capture=records, max_relief_mm=.25,
-                channels=['linear RGB + roughness','object normal + patina mask','radius float16'],
+                input=lock, patches_1024=PATCHES, grain_size=[512,384], capture=records, max_relief_mm=.15,
+                channels=['linear RGB + roughness','object normal + patina mask','radius float16','grain slopes XY + luminance detail + unused'],
                 bytes={p.name:p.stat().st_size for p in sorted(dest.glob('*.bin'))},
                 sha256={p.name:bake.sha(p) for p in sorted(dest.glob('*.bin'))})
-    if len(meta['sha256'])!=18:
+    if len(meta['sha256'])!=19:
         raise ValueError('Wrong file set')
     (dest/'photo.json').write_text(json.dumps(meta,indent=2)+'\n')
 

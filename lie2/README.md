@@ -1,28 +1,45 @@
-# Lie Engine 2.1 · Lab 02 · Lie Cube
+# Lie Engine 2.2 · Lab 03 · Lie Cube
 
-Cada ladrillo de **Lie Cube** ocupa una caja de ocho vértices y doce triángulos. El shader busca la superficie del escaneo dentro de la caja en cada píxel. El experimento mide si el ahorro de geometría compensa ese trabajo, especialmente al acercarse al muro de un distrito de 10 000 ladrillos.
+El experimento compara el ladrillo de Lab 02 con dos modos de material fotográfico. En los tres se dibujan **12 triángulos por pieza**. El sólido es el escaneo Stratford de 500 000 triángulos reconstruido dentro de una caja. [Lab 02](https://github.com/heliossamuelhernandezreyes/Lie-Engine/tree/e7787c5b527db2d14dc77a4bad723ab44b6b6b29/lie2) conserva el ensayo anterior con Lie 2 y Malla.
 
-El [Lab 01](https://github.com/heliossamuelhernandezreyes/Lie-Engine/tree/29bf17432b76c1ed817dc0a6b0b62fbff5d98cc1/lie2) conserva el comparador original. El nuevo paquete de depuración para Android ARM64 se llama `org.lieengine.radial.lab02`, versión `2.1.0-lab.2`. Puede instalarse junto a Lab 01. Usa Godot 4.7.2 Mobile con Vulkan y funciona sin conexión.
+La aplicación de prueba para Android ARM64 usa el paquete `org.lieengine.radial.lab03`, versión `2.2.0-lab.3`. Se puede instalar junto a las dos anteriores. Funciona sin conexión con Godot 4.7.2 Mobile y Vulkan. La firma es de depuración.
 
 ## Probar en Android
 
-1. En horizontal, selecciona **Distrito**, **1280 × 800**, **Cerca** y **Comparar los 3**. La cámara pasa por encima del muro frontal y mira hacia el exterior desde dentro del edificio. La prueba regresa al encuadre inicial.
-2. Para reproducir una toma manual, gira con un dedo y mueve o acerca la cámara con dos dedos. Elige **Mi vista** y pulsa **Comparar los 3**. La prueba se limita a esa escena y conserva la posición, el ángulo, la distancia y la luz. Pulsa dos veces el visor para centrar la cámara.
-3. **General** usa el recorrido panorámico de Lab 01. **Medir las 4** recorre Ladrillo, Muro, Edificio y Distrito con la ruta seleccionada. También puedes comparar el mismo recorrido en 640 × 400 y 960 × 600.
-4. Para inspeccionar las diferencias de contorno y sombreado, usa **Ladrillo**, alterna **Original**, **Lie Cube**, **Lie 2** y **Malla** y mueve el control de luz. El original de 500 000 triángulos se reserva para esta escena.
-5. Pulsa **Guardar JSON** o **Copiar JSON** antes de comenzar otra medición. **Resultados** recupera la última serie completa. Detener la prueba o cambiar de aplicación cancela la serie en curso. Los resultados incluyen modelo, adaptador gráfico, sistema y hora local. El laboratorio no transmite estos datos.
-6. Para estimar la variación, repite al menos tres veces en condiciones similares. Anota si el teléfono estaba cargando y si observaste saltos o calentamiento. En escritorio se puede girar con el botón izquierdo, acercar con la rueda y desplazar con el derecho.
+1. Selecciona **Ladrillo** y **Macro**. Alterna **Lab 02**, **Foto 1K**, **Auto** y **Original**. Cambia la luz para reconocer las pequeñas irregularidades y los puntos en los que cambia el brillo. El escaneo de referencia conserva el color de sus vértices. La nueva arcilla procede de otra fotografía.
+2. Usa **Cerca** con **Distrito** a **1280 × 800**. Para repetir la prueba del POCO X7 Pro, ajusta la luz a **95°** y pulsa **Medir las 4**. Verás los FPS medios y los tiempos por cuadro. Envíate el JSON antes de ejecutar otra prueba.
+3. **Comparar cubos** mide los tres primeros botones de material en la escena actual. **Medir las 4** incluye Ladrillo, Muro, Edificio y Distrito. Las rutas General y Cerca se repiten de forma idéntica. **Macro** mueve la cámara delante de un solo ladrillo, a unos 3.6 a 5.2 cm del plano frontal de la caja. Estas distancias usan la escala elegida para el experimento.
+4. Arrastra con un dedo para girar. Usa dos para mover y acercar. Un doble toque centra la escena. Para medir el encuadre exacto que elegiste, selecciona **Mi vista** y **Comparar cubos**. En escritorio también puedes usar el botón izquierdo para girar, el derecho para mover y la rueda para acercar.
+5. **Resultados** recupera la última serie completa. **Guardar JSON** y **Copiar JSON** permiten compartirla manualmente. El informe incluye modelo del equipo, adaptador gráfico, sistema y hora local. Detener la prueba o cambiar de aplicación cancela la serie en curso.
+6. Repite los recorridos varias veces con el mismo brillo y en condiciones parecidas. Revisa la vista de canto, el interior del edificio y el suelo bajo las sombras. Anota si hay saltos de detalle o calentamiento.
 
 ## Qué se compara
 
-| Método | Geometría | Detalle |
+| Modo de cubo | Mapas por cara | Reconstrucción |
 | --- | --- | --- |
-| Lie Cube | Caja fija de 12 triángulos por instancia | Busca la primera entrada al campo radial y escribe la profundidad del impacto |
-| Lie 2 | Superficie cerrada con siete niveles de detalle | Desplaza los vértices con el mismo campo radial |
-| Malla | Malla simplificada por error cuadrático con siete niveles | Utiliza los vértices simplificados sin desplazamiento |
-| Original | Topología del escaneo con el orden de cara adaptado a Godot | Color lineal y normales de los vértices del original |
+| Lab 02 | 512 × 512 | Color y normal del escaneo, rugosidad 0.6 y pasos del ensayo anterior |
+| Foto 1K | 1024 × 1024 | Arcilla fotográfica, normales, rugosidad y microrrelieve. Usa el radio de máxima resolución a cualquier distancia |
+| Auto | Compartidos con Foto 1K | En primer plano usa el mismo detalle. Al alejarse filtra la profundidad y aumenta la separación entre muestras |
 
-Los tres métodos medidos usan los mismos mapas cúbicos de color y normal, transformaciones, variaciones de tono, luz direccional y sombras. Las piezas se instancian por grupos con MultiMesh. Los huecos de puerta y ventanas son espacios donde no se coloca un ladrillo. Se omiten mortero, techos, interiores y física. El laboratorio está separado del proyecto histórico de Lie 6.5.
+Los tres modos comparten las transformaciones, las rotaciones de pieza, el brillo base por instancia, la luz y las sombras. **Lie 2**, **Malla** y **Original** siguen disponibles para inspección manual. Original requiere la escena de un solo ladrillo. El conjunto de edificios mantiene puertas y ventanas abiertas y carece de mortero, techos, interiores y física.
+
+### De dónde sale la imagen
+
+[Red Brick](https://polyhaven.com/a/red_brick), de Rob Tuytel, es un material de pared CC0 de 1.4 × 1.4 m según los metadatos de Poly Haven. [El registro de la fuente](red-brick-8k.json) fija los cuatro JPG de 8192 × 8192, sus URL, tamaños y SHA-256. Conserva esos originales fuera del repositorio. Se proyectan diez regiones de arcilla sin juntas. Los extremos, lados y caras anchas reciben recortes diferentes. La proyección en coordenadas de objeto mezcla las caras en las esquinas. Las caras anchas mezclan tres franjas solapadas. El detalle real está limitado por el área de fotografía de cada recorte. Un mapa de 1024 por cara no equivale a fotografiar cada cara de forma independiente a esa resolución.
+
+Se conserva parte del color de Stratford. La normal GL perturba las normales geométricas y la rugosidad ocupa el alfa del color lineal. El relieve se limita a ±0.15 mm a lo largo del radio. Es una decisión artística, sin medición física del desplazamiento. Las diferencias de cocción y desgaste se obtienen con dos parámetros por instancia y una máscara de pátina en el alfa de la normal. Cambian el color de las marcas, mientras que la geometría escaneada se reutiliza.
+
+La primera prueba de Macro daba un aspecto borroso a la arcilla. En la versión final el grano se extrae de las frecuencias altas de luminancia y pendiente de una de las diez regiones y se mezcla en los tres ejes del objeto. Se usa un mosaico de 512 × 384 con repetición cada 4 × 3 cm. La intensidad sube de forma gradual de 460 a 1200 píxeles de ancho estimado de la pieza. A esa distancia la capa solo modula luz y color. Las marcas pueden repetirse en vistas muy próximas.
+
+El banco fotográfico utiliza 60.75 MiB de muestras sin comprimir. Con todos sus niveles de detalle son unos 81 MiB de datos de textura, además del banco anterior y los recursos del motor. Ambos modos nuevos comparten los mismos tres mapas cúbicos y la textura de grano. Auto reduce la frecuencia de muestreo del relieve lejano, pero mantiene los datos residentes. Hay que medir el efecto en cada GPU.
+
+
+## Control de profundidad de Lab 03
+
+El primer ensayo de desplazamiento de ±0.25 mm falló el criterio de profundidad de 0.35 mm en la vista a 300° de giro y −47° de inclinación. El p95 llegó a 0.399 mm. Después de ensayar intensidades intermedias se fijó el límite en ±0.15 mm. En ocho vistas por CPU de 224 × 224 con paso fino, el peor p95 observado fue de 0.306 mm y el menor solapamiento de siluetas (IoU) fue de 99.619 %. Todavía hay errores locales, con un p99 de hasta 3.58 mm. El cálculo usa los píxeles comunes y compara contra la malla original. Estos valores describen la forma con el paso fino. La nitidez, el color, el nivel adaptativo lejano y el rendimiento en el teléfono requieren evaluaciones separadas.
+
+## Geometría por escena
+
 
 | Escena | Piezas | Grupos | Lie Cube en todo momento | Lie 2 y Malla al centrar General a 960 × 600 |
 | --- | ---: | ---: | ---: | ---: |
@@ -37,20 +54,22 @@ Estos conteos corresponden a la geometría asignada antes del descarte por cáma
 
 El shader rasteriza la cara de salida de la caja. Desde ahí calcula la entrada del rayo y busca el primer cruce muestreado con el campo radial. Descarta los rayos sin cruce. Refina el tramo encontrado con dos pasos de secante acotados y usa el impacto para calcular profundidad, iluminación y material. Los rayos ortográficos permiten repetir la búsqueda en la pasada de sombra. El trazado supone transformaciones rígidas.
 
-El tamaño proyectado estimado de cada ladrillo selecciona pasos más finos a partir de 96 píxeles de ancho. Hay un límite de 48 pasos y la búsqueda se interrumpe al detectar un cruce o llegar a la salida. Los mapas de color y normal suman 12 MiB antes de generar mipmaps y el mapa de radios ocupa 3 MiB por maestro. Las instancias reutilizan esos datos.
+En el modo Lab 02 el tamaño proyectado estimado de cada ladrillo selecciona pasos más finos a partir de 96 píxeles de ancho. Hay un límite de 48 pasos y la búsqueda se interrumpe al detectar un cruce o llegar a la salida. Los mapas de color y normal suman 12 MiB antes de generar mipmaps y el mapa de radios ocupa 3 MiB por maestro. Las instancias reutilizan esos datos.
+
+Auto interpola entre los niveles 0 y 3 del mapa de radios por debajo de 256 píxeles estimados. Aumenta el paso gradualmente entre 220 y 28 píxeles. Foto 1K y Auto usan mipmaps de color y normal.
 
 La técnica depende de un radio exterior por dirección. Pierde cavidades ocultas y puede saltarse relieves estrechos o fallar en ángulos rasantes. La búsqueda por píxel, la escritura de profundidad, las zonas donde se superponen varias cajas y el trazado de sombras pueden costar más que la geometría que se ahorra. Las tasas de cuadros y el consumo de energía deben medirse en cada dispositivo.
 
 ## Cómo leer los datos
 
-Cada escena sigue el orden Lie Cube, Lie 2, Malla, Malla, Lie 2, Lie Cube. Cada bloque recorre 12 cuadros de calentamiento y 40 medidos. La serie de cuatro escenas suma 960 muestras medidas y 288 cuadros de calentamiento. Cada técnica recibe 80 muestras por escena. La trayectoria se calcula una vez por escena y se repite en cada bloque. La luz conserva la dirección elegida antes de medir.
+Cada escena sigue el orden Lab 02, Foto 1K, Auto, Auto, Foto 1K, Lab 02. Cada bloque recorre 12 cuadros de calentamiento y 40 medidos. La serie de cuatro escenas suma 960 muestras medidas y 288 cuadros de calentamiento. Cada técnica recibe 80 muestras por escena. La trayectoria se calcula una vez por escena y se repite en cada bloque. La luz conserva la dirección elegida antes de medir.
 
-- `frame_ms` mide intervalos entre señales de fin de dibujo. Incluye la interfaz, las esperas y la planificación de cuadros. El indicador de FPS es orientativo.
+- `frame_ms` mide intervalos entre señales de fin de dibujo. Incluye la interfaz, las esperas y la planificación de cuadros. El resumen calcula los FPS como 1000 veces el número de cuadros dividido por la suma de sus intervalos en milisegundos.
 - `viewport_gpu_ms` y `viewport_cpu_ms` son tiempos del visor que pueden llegar con retraso. Una lectura ausente se guarda como `null`. La mediana es p50 y el p95 usa rango más cercano por exceso.
 - `camera` conserva giro, inclinación, distancia y las tres coordenadas del punto de enfoque por cuadro. `logical_triangles` registra la geometría asignada. Los campos `visible_primitives`, `shadow_primitives`, `visible_calls` y `shadow_calls` proceden directamente de los contadores del visor. Pueden incluir otras superficies y reflejar cuadros anteriores.
 - `memory_before` y `memory_after` registran en bytes la memoria estática de Godot y las asignaciones del dispositivo gráfico. La caché es compartida. `original_loaded` indica si el usuario ya cargó el escaneo de referencia. Estos datos no permiten atribuir memoria a cada método ni medir PSS, temperatura o potencia.
 
-El analizador acepta informes `lie2-lab/1` y `lie2-lab/2`. Verifica el orden de los bloques, las muestras, los presupuestos de geometría y los percentiles. En Lab 02 también verifica la cámara de cada muestra y el presupuesto fijo de Lie Cube.
+El analizador acepta informes `lie2-lab/1`, `lie2-lab/2` y `lie2-lab/3`. Verifica el orden de los bloques, las muestras, los presupuestos de geometría y los percentiles. A partir de Lab 02 también verifica la cámara de cada muestra y el presupuesto fijo de Lie Cube.
 
 Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 
@@ -58,7 +77,7 @@ Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 python3 lie2/tools/analyze.py /ruta/informe.json
 ```
 
-Se puede añadir `--manifest /ruta/bank/capture.json` para comprobar la identidad de los datos.
+Se puede añadir `--manifest /ruta/bank/capture.json --photos /ruta/photo/photo.json` para comprobar la identidad de los datos.
 
 ## Reconstruir desde el escaneo
 
@@ -73,15 +92,19 @@ export OPENBLAS_NUM_THREADS=1
 work=$(mktemp -d)
 curl -fLsS --retry 3 -o "$work/brick.glb" https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/6077f6801089403993f6a6612ff5739a.glb
 python lie2/tools/bake.py "$work/brick.glb" "$work/lab"
+python lie2/tools/material.py "$work/red_brick"
+python lie2/tools/photo.py "$work/brick.glb" "$work/red_brick" "$work/lab"
+python lie2/tests/photo_bank.py "$work/lab"
 python lie2/tests/geometry.py "$work/lab/bank" "$work/geometry.json"
 python lie2/tests/cube_trace.py "$work/lab/bank" "$work/cube_trace.json"
+python lie2/tests/cube_trace.py "$work/lab/bank" "$work/photo_trace.json" "$work/lab/photo"
 "$GODOT" --headless --path "$work/lab" --editor --import --quit
 "$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile
 ```
 
-Si ya tienes la carpeta `bank` y `ATTRIBUTION.txt` del paquete de pruebas, copia ambos dentro de una copia limpia de `lie2/app`. Abre el proyecto de esa copia. Los binarios generados se mantienen fuera del repositorio.
+Si ya tienes las carpetas `bank` y `photo` y el archivo `ATTRIBUTION.txt` del paquete de pruebas, copia los tres dentro de una copia limpia de `lie2/app`. Abre el proyecto de esa copia. Los binarios generados se mantienen fuera del repositorio.
 
-La preparación proyecta 1 572 864 rayos hacia el centro, distribuidos en seis caras de 512 × 512. Se conserva la intersección exterior y el color y la normal interpolados. No se rellenó ningún rayo en este escaneo. Un solo radio por dirección pierde cavidades ocultas, huecos pasantes y superficies con varias capas. Los colores de origen pueden contener iluminación capturada. El aspecto cercano conserva menos detalle fino que la referencia.
+Lab 02 proyecta 1 572 864 rayos hacia el centro, distribuidos en seis caras de 512 × 512. Se conserva la intersección exterior y el color y la normal interpolados. No se rellenó ningún rayo en este escaneo. Un solo radio por dirección pierde cavidades ocultas, huecos pasantes y superficies con varias capas. Los colores de origen pueden contener iluminación capturada. El aspecto cercano conserva menos detalle fino que la referencia.
 
 ## Repetir las pruebas de Vulkan
 
@@ -92,8 +115,8 @@ export LIE2_EVIDENCE="$work/evidence"
 mkdir -p "$LIE2_EVIDENCE"
 "$GODOT" --headless --path "$work/lab" --script res://test_routes.gd
 "$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://smoke.gd
-for route in trial fixed close; do
-    python lie2/tools/analyze.py "$LIE2_EVIDENCE/$route.json" --manifest "$work/lab/bank/capture.json"
+for route in trial fixed close macro; do
+    python lie2/tools/analyze.py "$LIE2_EVIDENCE/$route.json" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
 done
 ```
 
@@ -103,10 +126,10 @@ Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools y build-
 
 ```bash
 keytool -genkeypair -keystore "$work/lab.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Lie Engine 2 Laboratory,O=Lie,C=MX'
-python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.1-Lab-02.apk"
+python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.2-Lab-03.apk"
 ```
 
-El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 33 binarios del banco. La firma se genera localmente y cambia si cambia la llave.
+El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos. La firma se genera localmente y cambia si cambia la llave.
 
 ## Lab 02 · Validación de Lie Cube
 

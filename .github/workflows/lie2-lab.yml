@@ -33,6 +33,7 @@ jobs:
           python lie2/tools/material.py /tmp/red_brick
           python lie2/tools/photo.py /tmp/brick.glb /tmp/red_brick /tmp/lie2
           python lie2/tests/photo_bank.py /tmp/lie2
+          python lie2/tests/cube_trace.py /tmp/lie2/bank lie2-output/photo_trace.json /tmp/lie2/photo
           cp /tmp/lie2/photo/photo.json /tmp/lie2/bank/capture.json /tmp/lie2/ATTRIBUTION.txt lie2-output/
           # Keep generated radial samples with the run to audit numerical
           # differences between builders. They are never checked into Git.

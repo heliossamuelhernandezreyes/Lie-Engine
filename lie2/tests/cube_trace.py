@@ -57,17 +57,19 @@ def intersect(origins, rays, extent, field, fine):
     return hit, len(ids), samples.mean()
 
 
-def main(bank,out):
-    meta=json.loads((bank/'capture.json').read_text())
+def main(bank,out,photo=None):
+    maps = photo if photo else bank
+    meta=json.loads((maps/('photo.json' if photo else 'capture.json')).read_text())
     extent=np.array(meta['extents'])
     size=meta['resolution']
-    field=np.stack([np.fromfile(bank/f'radial-{i}.bin','<f2').reshape(size,size) for i in range(6)])
+    field=np.stack([np.fromfile(maps/f'radial-{i}.bin','<f2').reshape(size,size) for i in range(6)])
     corners,faces=read(bank/'surface-6.bin')
     assert len(corners)==8 and len(faces)==12 and np.allclose(abs(corners),extent)
     views=cameras()
     refs=trace(*read(bank/'source.bin'),views)
     rows=[]
-    for fine in [True,False]:
+    # The photo mode always uses fine steps. Auto uses these at close range.
+    for fine in ([True] if photo else [True,False]):
         for (yaw,pitch,dist,o,v),ref in zip(views,refs):
             z,bound,n=intersect(o,v,extent,field,fine)
             a=ref['primID']>=0
@@ -83,4 +85,4 @@ def main(bank,out):
 
 
 if __name__=='__main__':
-    main(Path(sys.argv[1]),Path(sys.argv[2]))
+    main(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]) if len(sys.argv)>3 else None)

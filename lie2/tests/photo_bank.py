@@ -14,7 +14,15 @@ def test(root):
     assert info['scan_sha256']==bake.SCAN and info['resolution']==1024
     assert info['input']==json.loads(material.LOCK.read_text())
     original = json.loads((root/'bank/capture.json').read_text())
-    assert original['extents']==info['extents'] and len(info['sha256'])==18
+    assert original['extents']==info['extents'] and len(info['sha256'])==19
+    assert info['grain_size']==[512,384] and info['max_relief_mm']==.15
+    assert bake.sha(folder/'grain.bin')==info['sha256']['grain.bin']
+    assert info['bytes']['grain.bin']==512*384*4
+    tile=np.fromfile(folder/'grain.bin','u1').reshape(384,512,4)[:,:,:3].astype(float)
+    assert np.all(tile.std((0,1))>7) and np.max(np.abs(tile.mean((0,1))-127.5))<1
+    for axis_id in [0,1]:
+        step=np.abs(tile-np.roll(tile,1,axis=axis_id))
+        assert step.take(0,axis=axis_id).mean()<1.5*step.mean()
     n = info['resolution']
     extent = np.array(info['extents'])
     edges = {}

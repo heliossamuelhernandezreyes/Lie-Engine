@@ -7,6 +7,8 @@ uniform samplerCube shape_normal : filter_linear_mipmap, repeat_disable;
 #ifdef PHOTO_BRICK
 uniform samplerCube radius_map : filter_linear_mipmap, repeat_disable;
 uniform bool adaptive;
+uniform sampler2D grain_map : filter_linear_mipmap, repeat_enable;
+varying flat vec2 detail_params;
 varying flat float radius_lod;
 varying flat vec2 patina;
 #else
@@ -47,6 +49,7 @@ void vertex() {
     float size_px = half_extent.x * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) / z;
 #ifdef PHOTO_BRICK
     patina = INSTANCE_CUSTOM.gb;
+    detail_params = vec2(-.70*smoothstep(160.0,720.0,size_px),smoothstep(460.0,1200.0,size_px));
     // Same trace near the camera. For small bricks use a continuous blend
     // of prefiltered radial levels, and increase the step only gradually.
     radius_lod = adaptive ? clamp(log2(256.0/max(size_px,1.0)),0.0,3.0) : 0.0;
@@ -111,9 +114,26 @@ void fragment() {
     DEPTH = depth;
     LIGHT_VERTEX = hit_view;
 #ifdef PHOTO_BRICK
-    vec4 detail = texture(shape_normal,hit);
-    vec4 clay = texture(pigment,hit);
-    NORMAL = normalize(local_to_view * (detail.rgb*2.0-1.0));
+    vec4 detail = texture(shape_normal,hit,detail_params.x);
+    vec4 clay = texture(pigment,hit,detail_params.x);
+    vec3 n = normalize(detail.rgb*2.0-1.0);
+    // Close views only. Object-space triplanar slopes stay fixed to the
+    // reconstructed hit. They do not modify the trace, silhouette or depth.
+    if (detail_params.y > 0.0) {
+        vec3 w = n*n;
+        w *= w;
+        w /= w.x+w.y+w.z;
+        highp vec3 pos = hit*half_extent;
+        vec2 freq = 1.0/vec2(.040,.030);
+        vec2 offset = patina*vec2(.73,.87);
+        vec3 a = texture(grain_map,pos.yz*freq+offset).rgb*2.0-1.0;
+        vec3 b = texture(grain_map,pos.zx*freq+offset).rgb*2.0-1.0;
+        vec3 c = texture(grain_map,pos.xy*freq+offset).rgb*2.0-1.0;
+        vec3 slope = vec3(0.0,a.rg)*w.x + vec3(b.g,0.0,b.r)*w.y + vec3(c.rg,0.0)*w.z;
+        n = normalize(n+(slope-n*dot(slope,n))*(.51*detail_params.y));
+        clay.rgb *= 1.0+.38*detail_params.y*dot(w,vec3(a.b,b.b,c.b));
+    }
+    NORMAL = normalize(local_to_view * n);
     // Patina tracks marks in the photo. Both parameters are per instance.
     vec3 kiln = vec3(1.0+patina.x*.11,1.0+patina.x*.015,1.0-patina.x*.13);
     float chalk = patina.y*detail.a;
