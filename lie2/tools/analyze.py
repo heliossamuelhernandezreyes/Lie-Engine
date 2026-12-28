@@ -1,4 +1,4 @@
-"""Validate a Lab 01, Lab 02 or Lab 03 report against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01 through Lab 04 report against the mirrored design and recompute its statistics."""
 import argparse
 import json
 import math
@@ -34,32 +34,46 @@ def validate_path(row, group, n, fixed):
 
 
 def analyze(r, manifest=None, photos=None):
-    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3'] and r['complete'] is True, 'Incomplete or unknown trial')
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4'] and r['complete'] is True, 'Incomplete or unknown trial')
     cube = r['schema']!='lie2-lab/1'
-    photo = r['schema']=='lie2-lab/3'
+    wall = r['schema']=='lie2-lab/4'
+    photo = wall or r['schema']=='lie2-lab/3'
     order = ['cube',*ORDER,'cube'] if cube else ORDER
     if photo:
         order = ['cube','photo','auto','auto','photo','cube']
         check(r['photo_resolution']==1024 and len(r['photo_bank'])==19 and 'grain.bin' in r['photo_bank'], 'Wrong photo bank')
         if photos:
             check(r['photo_bank']==photos['sha256'] and r['scan_sha256']==photos['scan_sha256'], 'Photo bank mismatch')
-    m = len(order)
     route = r.get('route') if cube else 'overview'
-    check(route in ['fixed','overview','close'] or (photo and route=='macro'), 'Unknown route')
-    check(r['order']==order and r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
+    check(route in ['fixed','overview','close'] or (photo and route=='macro') or (wall and route=='edge'), 'Unknown route')
+    check(r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
     if manifest:
         check(r['scan_sha256']==manifest['scan_sha256'] and r['bank']==manifest['sha256'], 'Bank mismatch')
     blocks = r['blocks']
-    check(len(blocks) in (m,m*4) and len(r['summary'])*m==len(blocks), 'Missing or extra blocks')
-    check(route!='fixed' or len(blocks)==m,'Only one scene can use a custom pose')
-    check(route!='macro' or (len(blocks)==m and blocks[0]['scenario']==0),'Macro needs a single brick')
+    check(len(r['summary']) in [1,4] and blocks, 'Missing or extra scenes')
+    scenes = list(range(4)) if len(r['summary'])==4 else [blocks[0]['scenario']]
+    orders = [['wall','auto','auto','wall'] if wall and i==1 else order for i in scenes]
+    if wall:
+        layout = r['wall_layout']
+        check(layout['cells']==[20,10] and layout['bytes']==3200 and layout['reference']=='auto'
+              and layout['pitch_m']==[0.202,0.059] and len(layout['sha256'])==64, 'Wrong wall layout')
+        check(r['orders']==orders, 'Wrong trial orders')
+    else:
+        check(r['order']==order, 'Wrong trial order')
+    check(len(blocks)==sum(map(len,orders)), 'Missing or extra blocks')
+    check(route!='fixed' or len(scenes)==1,'Only one scene can use a custom pose')
+    check(route!='macro' or scenes==[0],'Macro needs a single brick')
+    check(route!='edge' or scenes==[1],'Edge requires the wall')
     n = r['measured']
     check(type(n) is int and n>=2 and r['warmup']>=2, 'Invalid sample count')
     result = []
     for i, summary in enumerate(r['summary']):
-        group = blocks[i*m:(i+1)*m]
+        order = orders[i]
+        m = len(order)
+        start = sum(map(len,orders[:i]))
+        group = blocks[start:start+m]
         scene = group[0]['scenario']
-        check(scene in range(4) and (len(blocks)==m or scene==i), 'Unexpected scene')
+        check(scene in range(4) and scene==scenes[i], 'Unexpected scene')
         check(COUNTS[scene]==summary['count'], 'Wrong count')
         baseline = group[int(cube)]
         pose = baseline['start'].copy()
@@ -73,8 +87,11 @@ def analyze(r, manifest=None, photos=None):
             tri = row['logical_triangles']
             check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
             if order[j]=='cube' or photo:
-                expected_start.update(levels=[],logical_triangles=12*COUNTS[scene])
-                check(tri==[12*COUNTS[scene]]*n, 'Wrong cube budget')
+                budget = 12 if order[j]=='wall' else 12*COUNTS[scene]
+                if wall and scene==1:
+                    expected_start['groups'] = 1 if order[j]=='wall' else 8
+                expected_start.update(levels=[],logical_triangles=budget)
+                check(tri==[budget]*n, 'Wrong cube budget')
             else:
                 check(tri==baseline['logical_triangles'], 'Different LOD paths')
             check(row['start']==expected_start, 'Start mismatch')

@@ -15,7 +15,10 @@ var key := DirectionalLight3D.new()
 var fill := DirectionalLight3D.new()
 var groups: Array[Dictionary] = []
 var scenario := 0
-var mode := "auto"
+var mode := "wall"
+var wall_mesh: ArrayMesh
+var layout_hash := ""
+const WALL_SHADER := preload("res://wall.gdshader")
 var yaw := 0.0
 var pitch := 0.0
 var distance := 1.0
@@ -61,20 +64,76 @@ func initialize() -> bool:
     mat.roughness = 0.95
     plane.material = mat
     stage_floor.mesh = plane
-    return build(0)
+    return build(1)
 
 func set_light(degrees: float) -> void:
     light_angle = degrees
     key.rotation_degrees = Vector3(-39,light_angle,0)
 
-func build(index: int) -> bool:
+# The two renderers consume exactly the same ordered list of 200 poses.
+# Only the active representation has nodes (including in the shadow pass).
+func variation(id: int) -> Color:
+    if scenario==0:
+        return Color(1,0,0,1)
+    return Color(0.89+0.18*float((id*71+13)%97)/96.0,
+                 float((id*37+19)%79)/39.0-1.0,
+                 float((id*53+7)%101)/100.0-0.35,1)
+
+func pack_wall(blocks: Dictionary) -> bool:
+    if bank.extent.x>=DX*0.5 or bank.extent.y>=DY*0.5:
+        return false
+    var cells := Image.create_empty(20,10,false,Image.FORMAT_RGBAF)
+    var total := 0
+    for poses in blocks.values():
+        for pose: Transform3D in poses:
+            var y := roundi(pose.origin.y/DY-0.5)
+            var x := roundi(pose.origin.x/DX+9.5-(0.25 if y%2 else -0.25))
+            if x<0 or y<0 or x>=20 or y>=10 or cells.get_pixel(x,y).r>0.0:
+                return false
+            var style := variation(total)
+            # Two half-turn bits. All four orientations have determinant +1.
+            style.a = int(pose.basis.x.x<0.0)+2*int(pose.basis.y.y<0.0)
+            cells.set_pixel(x,y,style)
+            total+=1
+    if total!=200:
+        return false
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA256)
+    hash.update(cells.get_data())
+    layout_hash=hash.finish().hex_encode()
+    var mat := ShaderMaterial.new()
+    mat.shader = WALL_SHADER
+    var shared: ShaderMaterial = bank.materials.auto
+    for channel in ["radius_map","shape_normal","pigment","grain_map","half_extent"]:
+        mat.set_shader_parameter(channel,shared.get_shader_parameter(channel))
+    var table := ImageTexture.create_from_image(cells)
+    if not table:
+        return false
+    mat.set_shader_parameter("cells",table)
+    var half := Vector3(DX*10.25,DY*5,bank.extent.z)
+    mat.set_shader_parameter("wall_extent",half)
+    mat.set_shader_parameter("spacing",Vector2(DX,DY))
+    # Reuse the signed corners and the 36 indices of the Lab 03 cage.
+    var a: Array = bank.meshes.auto.surface_get_arrays(0)
+    var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+    if verts.size()!=8 or a[Mesh.ARRAY_INDEX].size()!=36:
+        return false
+    for i in verts.size():
+        verts[i]=verts[i].sign()*half
+    a[Mesh.ARRAY_VERTEX]=verts
+    wall_mesh=ArrayMesh.new()
+    wall_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+    wall_mesh.surface_set_material(0,mat)
+    return wall_mesh.get_surface_count()==1 and wall_mesh.surface_get_array_index_len(0)==36
+
+func build(index: int, reset_camera: bool=true) -> bool:
     if index < 0 or index >= COUNTS.size():
         return false
     for group in groups:
         group.node.free()
     groups.clear()
     scenario = index
-    if scenario > 0 and mode == "source":
+    if (scenario > 0 and mode == "source") or (scenario!=1 and mode=="wall"):
         mode = "auto"
     var blocks := {}
     if index == 0:
@@ -109,30 +168,41 @@ func build(index: int) -> bool:
                         id += 1
             assert(id == 1000)
     var total := 0
-    for poses in blocks.values():
-        var mm := MultiMesh.new()
-        mm.transform_format = MultiMesh.TRANSFORM_3D
-        mm.use_custom_data = true
-        mm.instance_count = poses.size()
-        var midpoint := Vector3.ZERO
-        for i in poses.size():
-            var pose: Transform3D = poses[i]
-            mm.set_instance_transform(i,pose)
-            var tint := 1.0 if index==0 else 0.89 + 0.18 * float((total*71+13)%97)/96.0
-            var heat := 0.0 if index==0 else float((total*37+19)%79)/39.0-1.0
-            var marks := 0.0 if index==0 else float((total*53+7)%101)/100.0-0.35
-            mm.set_instance_custom_data(i,Color(tint,heat,marks,1))
-            midpoint += pose.origin
-            total += 1
-        var node := MultiMeshInstance3D.new()
-        node.multimesh = mm
-        add_child(node)
-        groups.append({"node":node,"mm":mm,"center":midpoint/poses.size(),"level":-1})
+    if scenario==1 and not wall_mesh and not pack_wall(blocks):
+        bank.fault="No se pudo preparar el muro."
+        return false
+    if mode=="wall":
+        var prism := MeshInstance3D.new()
+        prism.mesh=wall_mesh
+        prism.position.y=5.0*DY
+        add_child(prism)
+        groups.append({"node":prism})
+        total=200
+    else:
+        for poses in blocks.values():
+            var mm := MultiMesh.new()
+            mm.transform_format = MultiMesh.TRANSFORM_3D
+            mm.use_custom_data = true
+            mm.instance_count = poses.size()
+            var midpoint := Vector3.ZERO
+            for i in poses.size():
+                var pose: Transform3D = poses[i]
+                mm.set_instance_transform(i,pose)
+                mm.set_instance_custom_data(i,variation(total))
+                midpoint += pose.origin
+                total += 1
+            var node := MultiMeshInstance3D.new()
+            node.multimesh = mm
+            add_child(node)
+            groups.append({"node":node,"mm":mm,"center":midpoint/poses.size(),"level":-1})
     stage_floor.visible = index>0
     camera.near = 0.002 if index==0 else 0.015
     camera.far = 3.0 if index==0 else (90.0 if index==3 else 30.0)
     key.directional_shadow_max_distance = [0.75,10.0,12.0,40.0][index]
-    home()
+    if reset_camera:
+        home()
+    else:
+        update_view(true)
     return total == COUNTS[index] and bank.fault.is_empty()
 
 func place(blocks: Dictionary, group: int, pos: Vector3, angle: float, id: int) -> void:
@@ -152,9 +222,12 @@ func home() -> void:
     update_view(true)
 
 func set_method(value: String) -> bool:
-    if value not in ["surface","mesh","cube","source","photo","auto"] or (value=="source" and scenario!=0):
+    if value not in ["surface","mesh","cube","source","photo","auto","wall"] or (value=="source" and scenario!=0) or (value=="wall" and scenario!=1):
         return false
+    var remount := (mode=="wall")!=(value=="wall")
     mode = value
+    if remount:
+        return build(scenario,false)
     update_view(true)
     return bank.fault.is_empty()
 
@@ -182,6 +255,9 @@ func update_view(reset: bool=false) -> void:
     triangles = 0
     histogram.resize(7)
     histogram.fill(0)
+    if mode=="wall":
+        triangles=wall_mesh.surface_get_array_index_len(0)/3
+        return
     for group in groups:
         if mode in Bank.PROXIES:
             if reset or group.level!=-2:
@@ -213,11 +289,12 @@ func update_view(reset: bool=false) -> void:
 
 func snapshot() -> Dictionary:
     return {"scenario":scenario,"mode":mode,"yaw":yaw,"pitch":pitch,"distance":distance,
-            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode in Bank.PROXIES else Array(histogram)),
+            "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode in Bank.PROXIES or mode=="wall" else Array(histogram)),
             "logical_triangles":triangles,"groups":groups.size(),"pieces":COUNTS[scenario]}
 
 func restore(saved: Dictionary) -> void:
-    if scenario!=saved.scenario:
+    if scenario!=saved.scenario or (mode=="wall")!=(saved.mode=="wall"):
+        mode=saved.mode
         build(saved.scenario)
     mode = saved.mode
     yaw = saved.yaw

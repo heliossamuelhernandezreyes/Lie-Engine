@@ -112,6 +112,84 @@ func check_depth_shadow() -> void:
     w.stage_floor.position.y=0.0
     w.build(0)
 
+func check_wall() -> void:
+    var w:=lab.world
+    check(w.mode=="wall" and w.scenario==1 and w.groups.size()==1,"boot on packed wall")
+    report.wall=[]
+    check(lab.command("resolution",1280),"full wall resolution")
+    # No floor for the alpha and draw count tests. Probe both ends,
+    # the two broad faces, joints, a grazing angle and the top course.
+    for pose in [[15,9,3.85,0,0.295,-38],[38,13,0.42,0,0.41,95],
+                 [90,6,0.65,1.91,0.32,35],[148,20,0.62,0.71,0.38,136],
+                 [-83,11,0.61,-1.91,0.32,-95],[4,85,0.61,0.16,0.48,12],
+                 [0,1,0.36,0,0.295,0]]:
+        w.yaw=pose[0]
+        w.pitch=pose[1]
+        w.distance=pose[2]
+        w.focus=Vector3(pose[3],pose[4],0)
+        w.set_light(pose[5])
+        var stem:="wall%02d-"%report.wall.size()
+        check(lab.command("mode","auto"),"select loose bricks")
+        w.stage_floor.visible=false
+        var sample:={"camera":Demo.Routes.record(w),"light":w.light_angle}
+        var baseline:=await capture(stem+"auto")
+        check(w.triangles==2400 and w.groups.size()==8,"200 physical cubes")
+        check(lab.command("mode","wall"),"select packed wall")
+        w.stage_floor.visible=false
+        var packed:=await capture(stem+"wall")
+        sample.visible=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+        sample.draws=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+        sample.shadow=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+        check(sample.visible==12 and sample.draws==1 and sample.shadow==12,"one real prism per pass")
+        check(Demo.Routes.record(w)==sample.camera and w.light_angle==pose[5],"wall alignment")
+        sample.metrics=compare(baseline,packed)
+        print("WALL ",JSON.stringify(sample))
+        check(sample.metrics.coverage>5000 and sample.metrics.iou>0.98 and sample.metrics.mae_rgb<0.04,"wall match "+stem)
+        report.wall.append(sample)
+    w.home()
+    w.set_light(-35)
+    w.pitch=35
+    w.distance=4.0
+    var shadows:=[]
+    for mode in ["auto","wall"]:
+        check(lab.command("mode",mode),"wall shadow mode")
+        for g in w.groups:
+            g.node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+        shadows.append(await capture("wall-shadow-"+mode))
+    w.groups[0].node.visible=false
+    var floor_img:=await capture("wall-floor")
+    report.wall_shadow=mask_overlap(shadows[0],shadows[1],floor_img)
+    check(report.wall_shadow.source>1000 and report.wall_shadow.iou>0.97,"wall shadow")
+    check(lab.command("scene",1) and lab.command("route","close"),"joint route")
+    var sheet:=MeshInstance3D.new()
+    var quad:=QuadMesh.new()
+    quad.size=Vector2.ONE
+    sheet.mesh=quad
+    var green:=StandardMaterial3D.new()
+    green.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+    green.albedo_color=Color(0,1,0)
+    sheet.material_override=green
+    sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    w.camera.add_child(sheet)
+    sheet.position.z=-0.36
+    var cut:=await capture("wall-depth-wall")
+    check(lab.command("mode","auto"),"loose depth")
+    report.wall_depth=mask_overlap(await capture("wall-depth-auto"),cut)
+    check(report.wall_depth.source>1000 and report.wall_depth.source<1000000 and report.wall_depth.iou>0.98,"wall depth")
+    sheet.free()
+    check(lab.command("resolution",640) and lab.command("route","edge") and not lab.command("all"),"edge series")
+    check(lab.command("mode","wall"),"restore packed")
+    var saved:=w.snapshot()
+    await lab.run_series(false,8,3)
+    check(w.snapshot()==saved and lab.latest.blocks.size()==4,"restore prism")
+    for row in lab.latest.blocks:
+        check(row.camera==lab.latest.blocks[0].camera,"same wall path")
+    lab.ui.write_result(destination.path_join("edge.json"))
+    await wait_frames()
+    root.get_texture().get_image().save_png(destination.path_join("wall-results.png"))
+    lab.ui.dialog.hide()
+    check(lab.command("scene",0) and lab.command("resolution",1280),"restore brick")
+
 func run() -> void:
     if destination.is_empty() or RenderingServer.get_rendering_device()==null:
         printerr("Expected LIE2_EVIDENCE and a native Vulkan rendering device")
@@ -131,6 +209,7 @@ func run() -> void:
     await wait_frames(7)
     root.get_texture().get_image().save_png(destination.path_join("interface.png"))
     var w := lab.world
+    await check_wall()
     check(lab.command("route","macro") and not lab.command("all"),"macro")
     check(lab.command("light",-54),"raking light")
     for method in ["source","cube","photo","auto"]:
@@ -220,14 +299,15 @@ func run() -> void:
     check(lab.command("route","overview") and lab.command("resolution",640),"overview")
     var saved := w.snapshot()
     await lab.run_series(true,6,3)
-    check(lab.latest.complete and lab.latest.blocks.size()==24,"finished trial")
+    check(lab.latest.complete and lab.latest.blocks.size()==22,"finished trial")
     check(lab.latest.screen_hz==null or is_finite(lab.latest.screen_hz),"finite refresh metadata")
     check(w.snapshot()==saved,"camera, light and method restored")
     for row in lab.latest.blocks:
-        var first: Dictionary = lab.latest.blocks[row.scenario*6]
+        var first: Dictionary = lab.latest.blocks[[0,6,10,16][row.scenario]]
         check(row.camera==first.camera and row.start.light==35,"matched trajectories")
         check(row.visible_primitives.max()>0 and row.visible_calls.max()>0,"visible counters")
-        check(row.mode in w.Bank.PROXIES and row.logical_triangles.min()==12*row.start.pieces and row.logical_triangles.max()==12*row.start.pieces,"constant budget")
+        var budget: int = 12 if row.mode=="wall" else 12*row.start.pieces
+        check(row.logical_triangles.min()==budget and row.logical_triangles.max()==budget,"constant budget")
         check(row.frame_ms.size()==6 and row.memory_after.has("rd_total"),"timings and memory")
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
     check(stats.n==4 and stats.p50_ms==5 and stats.p95_ms==9,"percentiles")

@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 03 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 04 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -12,13 +12,13 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
-PACKAGE = 'org.lieengine.radial.lab03'
-VERSION = '2.2.0-lab.3'
-CODE = 20203
+PACKAGE = 'org.lieengine.radial.lab04'
+VERSION = '2.3.0-lab.4'
+CODE = 20304
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.2')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.3')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
     text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')

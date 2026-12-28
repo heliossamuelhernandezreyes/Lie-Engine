@@ -20,7 +20,27 @@ func run() -> void:
         printerr(w.bank.fault)
         quit(1)
         return
-    verify(w.mode=="auto","initial method")
+    verify(w.mode=="wall" and w.scenario==1 and w.triangles==12,"initial wall")
+    verify(w.groups.size()==1 and w.groups[0].node is MeshInstance3D,"single wall renderer")
+    verify(w.wall_mesh.surface_get_array_len(0)==8 and w.layout_hash.length()==64,"wall table and corners")
+    verify(not lab.command("mode","source") and not lab.command("route","macro"),"wall controls")
+    verify(w.wall_mesh.surface_get_material(0).get_shader_parameter("pigment")==w.bank.materials.auto.get_shader_parameter("pigment"),"photo map reused")
+    var table: Texture2D=w.wall_mesh.surface_get_material(0).get_shader_parameter("cells")
+    verify(table.get_width()==20 and table.get_height()==10,"one cell per brick")
+    print("WALL TABLE ",w.layout_hash)
+    for width in Demo.WIDTHS:
+        lab.command("resolution",width)
+        lab.command("route","edge")
+        var initial:=w.snapshot()
+        verify(not lab.command("all"),"edge is wall-only")
+        for mode in ["auto","wall","auto","wall"]:
+            verify(lab.command("mode",mode),"swap")
+            verify(w.groups.size()==(1 if mode=="wall" else 8),"renderer count")
+            verify(w.triangles==(12 if mode=="wall" else 2400),"budget")
+            verify(w.get_child_count()==4+w.groups.size(),"no hidden renderers")
+            verify(Routes.record(w)==[initial.yaw,initial.pitch,initial.distance,initial.focus[0],initial.focus[1],initial.focus[2]],"identical camera")
+    verify(lab.command("scene",0) and not lab.command("mode","wall") and not lab.command("route","edge"),"wall only")
+    verify(w.mode=="auto","fallback to Auto")
     verify(not lab.command("route","other"),"invalid path")
     verify(lab.command("light",74),"select lighting")
     var samples:=0
@@ -28,7 +48,10 @@ func run() -> void:
         verify(lab.command("resolution",width),"viewport")
         for scene in 4:
             verify(lab.command("scene",scene),"scene")
-            for route in Routes.IDS:
+            var routes:=Routes.IDS.duplicate()
+            if scene==1:
+                routes.append("edge")
+            for route in routes:
                 if route=="macro" and scene!=0:
                     verify(not lab.command("route",route),"macro only for the single brick")
                     continue
@@ -46,7 +69,10 @@ func run() -> void:
                     base=w.snapshot()
                 var cameras:=[]
                 var previous:=[]
-                for mode in ["cube","photo","auto","surface","mesh"]:
+                var modes := ["cube","photo","auto","surface","mesh"]
+                if scene==1:
+                    modes.append("wall")
+                for mode in modes:
                     verify(lab.command("mode",mode) and w.light_angle==74,"lighting")
                     var path:=[]
                     var counts:=[]
@@ -62,6 +88,8 @@ func run() -> void:
                     verify((path[0]==path[12])==(route=="fixed"),"motion")
                     if mode in w.Bank.PROXIES:
                         verify(counts.min()==12*w.COUNTS[scene] and counts.min()==counts.max(),"proxy budget")
+                    if mode=="wall":
+                        verify(counts.min()==12 and counts.max()==12,"single prism")
                     if mode=="mesh":
                         verify(counts==previous,"same baseline LOD budget")
                     previous=counts

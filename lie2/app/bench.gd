@@ -3,7 +3,14 @@ extends RefCounted
 # Viewport timings can be delayed. Preserve the raw sequence and never turn
 # a missing timestamp into a zero. Intervals include scheduling and display waits.
 const ORDER := ["cube","photo","auto","auto","photo","cube"]
-const TITLES := {"cube":"Lab 02","photo":"Foto 1K","auto":"Auto","surface":"Lie 2","mesh":"Malla","source":"Original"}
+const WALL_ORDER := ["wall","auto","auto","wall"]
+const TITLES := {"wall":"1 prisma","cube":"Lab 02","photo":"Foto 1K","auto":"Auto","surface":"Lie 2","mesh":"Malla","source":"Original"}
+
+static func order_for(scene: int) -> Array:
+    return WALL_ORDER if scene==1 else ORDER
+
+static func title(scene: int, mode: String) -> String:
+    return "200 cubos" if scene==1 and mode=="auto" else TITLES[mode]
 
 static func stats(series: Array) -> Dictionary:
     var values := []
@@ -33,14 +40,15 @@ static func aggregate(blocks: Array, scenario: int, method: String) -> Dictionar
 
 static func describe(result: Dictionary) -> String:
     var lines := PackedStringArray()
-    var routes := {"macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
+    var routes := {"edge":"Canto","macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
     lines.append("%s    ·    %d × %d    ·    %s" % [str(result.gpu).left(38),result.size[0],result.size[1],routes[result.route]])
     lines.append("FPS medios    ·    Cuadro p50 / p95    ·    GPU del visor p50")
     for group in result.summary:
         lines.append("%s   ·   %d %s" % [group.title,group.count,"pieza" if group.count==1 else "piezas"])
-        for mode in ["cube","photo","auto"]:
+        var is_wall: bool = group.has("wall")
+        for mode in (["wall","auto"] if is_wall else ["cube","photo","auto"]):
             var row: Dictionary = group[mode]
-            var txt := "    %-10s    %.1f FPS    ·    %.2f / %.2f ms" % [TITLES[mode],row.fps,row.frame.p50_ms,row.frame.p95_ms]
+            var txt := "    %-10s    %.1f FPS    ·    %.2f / %.2f ms" % [title(1 if is_wall else 0,mode),row.fps,row.frame.p50_ms,row.frame.p95_ms]
             txt += "    GPU %.2f ms" % row.gpu.p50_ms if row.gpu.n>0 else "    GPU sin datos"
             lines.append(txt)
     return "\n".join(lines)
@@ -59,12 +67,12 @@ static func memory() -> Dictionary:
 
 static func report(view: SubViewport, manifest: Dictionary, count: int, warm: int) -> Dictionary:
     var hz := DisplayServer.screen_get_refresh_rate()
-    return {"schema":"lie2-lab/3","date_local":Time.get_datetime_string_from_system(),
+    return {"schema":"lie2-lab/4","date_local":Time.get_datetime_string_from_system(),
         "version":ProjectSettings.get_setting("application/config/version"),
         "engine":Engine.get_version_info().string,"system":OS.get_name(),"model":OS.get_model_name(),
         "gpu":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_current_rendering_driver_name(),
         "renderer":RenderingServer.get_current_rendering_method(),"size":[view.size.x,view.size.y],
         "vsync":DisplayServer.window_get_vsync_mode(),"screen_hz":hz if hz>0 and is_finite(hz) else null,
         "scan_sha256":manifest.scan_sha256,"bank":manifest.sha256,"warmup":warm,"measured":count,
-        "order":ORDER,"blocks":[],"summary":[],"complete":false,
+        "orders":[],"blocks":[],"summary":[],"complete":false,
         "scope":"Frame post-draw intervals include waiting and UI. Viewport CPU/GPU in ms, potentially lagged, null if unavailable. Camera = yaw, pitch, distance, focus XYZ. Logical triangles exclude culling, floor and extra passes. Visible/shadow primitives and calls are raw viewport counters. Same direct lighting and shadows. Shared cache memory (bytes), not PSS or per-method ownership. No physical power or thermal sensor."}

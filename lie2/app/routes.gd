@@ -12,6 +12,9 @@ static func pose(scene: int, route: String, step: int, count: int, base: Diction
     var focus := Vector3(base.focus[0],base.focus[1],base.focus[2])
     if route=="fixed":
         return [base.yaw,base.pitch,base.distance,focus]
+    if route=="edge":
+        # Orbit around the right end cap, from the front to the rear.
+        return [90.0-58.0*cosine,13.0+11.0*sine,0.61,Vector3(1.91,0.32,0.0)]
     if route=="macro":
         # Stand off 3.6–5.2 cm from the envelope, centred on the front face.
         return [13.0*sine,5.0*cosine,0.094+0.008*cosine,Vector3.ZERO]
