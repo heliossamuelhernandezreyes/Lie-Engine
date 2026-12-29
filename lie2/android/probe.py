@@ -18,6 +18,7 @@ run/main_scene="res://main.tscn"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 ''')
 (stage/'main.tscn').write_text('''[gd_scene load_steps=2 format=3]
 [ext_resource type="Script" path="res://probe.gd" id="1"]
