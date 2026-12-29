@@ -1,0 +1,28 @@
+{
+  "scope": "Failed layout check preserved. Full-screen canvas stretch was omitted from the logical-to-physical conversion. The visible stage occupied 1344 x 840, while LOD received 840 x 525. The other image checks passed at the wrong density.",
+  "revision": "ddf50c5e4f766e542b75129fbd23c3826a530bb1",
+  "run": "https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52513344440",
+  "sha256_artifact": "da3f5a4fb617e207fa2e2a4467c496b9b3b7f2e5d60e318a555d6bb6e81ba9b9",
+  "display": {
+    "automatic": true,
+    "effective_height": 520,
+    "far_px": 8.0,
+    "hysteresis": 0.12,
+    "image": [
+      840,
+      525
+    ],
+    "near_px": 24.0,
+    "screen": [
+      2240,
+      1400
+    ],
+    "window": [
+      2048,
+      1152
+    ]
+  },
+  "failures": [
+    "full density viewport"
+  ]
+}

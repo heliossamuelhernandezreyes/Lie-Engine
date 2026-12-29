@@ -1,0 +1,134 @@
+{
+  "caster_cache": {
+    "bytes_per_transform": 48,
+    "distinct_multimeshes": 9,
+    "shared_transform_payload": 41280,
+    "shared_transforms": 860,
+    "unshared_transforms": 11540
+  },
+  "control_triangles": 120000,
+  "groups": 40,
+  "samples": [
+    {
+      "first_tiers": [
+        0,
+        13,
+        27
+      ],
+      "maximum": 12552,
+      "mean": 9307.8,
+      "minimum": 6672,
+      "reduction_pct": 92.2435,
+      "route": "overview",
+      "start": 6672,
+      "visible_height": 400,
+      "width": 640
+    },
+    {
+      "first_tiers": [
+        34,
+        6,
+        0
+      ],
+      "maximum": 106680,
+      "mean": 105214.8,
+      "minimum": 104016,
+      "reduction_pct": 12.321,
+      "route": "close",
+      "start": 104016,
+      "visible_height": 400,
+      "width": 640
+    },
+    {
+      "first_tiers": [
+        0,
+        40,
+        0
+      ],
+      "maximum": 17040,
+      "mean": 17040.0,
+      "minimum": 17040,
+      "reduction_pct": 85.8,
+      "route": "overview",
+      "start": 17040,
+      "visible_height": 600,
+      "width": 960
+    },
+    {
+      "first_tiers": [
+        40,
+        0,
+        0
+      ],
+      "maximum": 120000,
+      "mean": 120000.0,
+      "minimum": 120000,
+      "reduction_pct": 0.0,
+      "route": "close",
+      "start": 120000,
+      "visible_height": 600,
+      "width": 960
+    },
+    {
+      "first_tiers": [
+        0,
+        35,
+        5
+      ],
+      "maximum": 16716,
+      "mean": 15930.0,
+      "minimum": 15156,
+      "reduction_pct": 86.725,
+      "route": "overview",
+      "start": 15156,
+      "visible_height": 525,
+      "width": 1280
+    },
+    {
+      "first_tiers": [
+        0,
+        40,
+        0
+      ],
+      "maximum": 31944,
+      "mean": 22069.2,
+      "minimum": 17040,
+      "reduction_pct": 81.609,
+      "route": "overview",
+      "start": 17040,
+      "visible_height": 800,
+      "width": 1280
+    },
+    {
+      "first_tiers": [
+        38,
+        2,
+        0
+      ],
+      "maximum": 117336,
+      "mean": 115748.4,
+      "minimum": 114312,
+      "reduction_pct": 3.543,
+      "route": "close",
+      "start": 114312,
+      "visible_height": 525,
+      "width": 1280
+    },
+    {
+      "first_tiers": [
+        40,
+        0,
+        0
+      ],
+      "maximum": 120000,
+      "mean": 120000.0,
+      "minimum": 120000,
+      "reduction_pct": 0.0,
+      "route": "close",
+      "start": 120000,
+      "visible_height": 800,
+      "width": 1280
+    }
+  ],
+  "scope": "Headless scene graph. District, 40 camera poses after 12 warm-up steps. Assigned light-pass geometry before culling. Excludes floor. Independent of GPU, elapsed time and mobile performance."
+}

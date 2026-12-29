@@ -1,0 +1,167 @@
+{
+  "failures": 0,
+  "samples": [
+    {
+      "canvas": [
+        1280.0,
+        720.0
+      ],
+      "height": 520,
+      "physical": [
+        840,
+        525
+      ],
+      "render": [
+        832,
+        520
+      ],
+      "stage": [
+        840.0,
+        525.0
+      ],
+      "window": [
+        1280,
+        720
+      ]
+    },
+    {
+      "canvas": [
+        1280.0,
+        720.0
+      ],
+      "height": 800,
+      "physical": [
+        1344,
+        840
+      ],
+      "render": [
+        1280,
+        800
+      ],
+      "stage": [
+        840.0,
+        525.0
+      ],
+      "window": [
+        2048,
+        1152
+      ]
+    },
+    {
+      "canvas": [
+        1600.0,
+        720.0
+      ],
+      "height": 790,
+      "physical": [
+        1272,
+        795
+      ],
+      "render": [
+        1264,
+        790
+      ],
+      "stage": [
+        848.0,
+        530.0
+      ],
+      "window": [
+        2400,
+        1080
+      ]
+    },
+    {
+      "canvas": [
+        1600.0,
+        720.0
+      ],
+      "height": 800,
+      "physical": [
+        1436,
+        897
+      ],
+      "render": [
+        1280,
+        800
+      ],
+      "stage": [
+        848.0,
+        530.0
+      ],
+      "window": [
+        2712,
+        1220
+      ]
+    },
+    {
+      "canvas": [
+        1280.0,
+        720.0
+      ],
+      "height": 780,
+      "physical": [
+        1260,
+        787
+      ],
+      "render": [
+        1248,
+        780
+      ],
+      "stage": [
+        840.0,
+        525.0
+      ],
+      "window": [
+        1920,
+        1080
+      ]
+    },
+    {
+      "canvas": [
+        1280.0,
+        720.0
+      ],
+      "height": 800,
+      "physical": [
+        2520,
+        1575
+      ],
+      "render": [
+        1280,
+        800
+      ],
+      "stage": [
+        840.0,
+        525.0
+      ],
+      "window": [
+        3840,
+        2160
+      ]
+    },
+    {
+      "canvas": [
+        1280.0,
+        720.0
+      ],
+      "height": 520,
+      "physical": [
+        840,
+        525
+      ],
+      "render": [
+        832,
+        520
+      ],
+      "stage": [
+        840.0,
+        525.0
+      ],
+      "window": [
+        1280,
+        720
+      ]
+    }
+  ],
+  "scope": "Godot headless embedded Window, expand mode. Synthetic display resolutions for layout checks, not phone data."
+}

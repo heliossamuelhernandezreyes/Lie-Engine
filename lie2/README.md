@@ -1,19 +1,91 @@
-# Lie Engine 2.4 · Lab 05
+# Lie Engine 2.5 · Lab 06
 
-Prueba tres cambios por separado o en conjunto en Godot 4.7.2, con el renderizador Mobile y Vulkan. La aplicación de prueba para Android ARM64 lleva el identificador `org.lieengine.radial.lab05` y la versión `2.4.0-lab.5` (20405).
-
-El repositorio contiene el código, los generadores y las pruebas. Los bancos del escaneo y las fotografías se distribuyen aparte. Para trabajar desde Git, empieza por [reconstruir los datos](#reconstruir-desde-el-escaneo) y abre el proyecto generado en `$work/lab`. Si tienes el ZIP de Godot con los bancos incluidos, extrae el paquete completo y abre `lie2/app/project.godot`. Los comandos de esta guía parten de la raíz del repositorio o del ZIP.
+El laboratorio prueba cuánto trabajo se puede ahorrar cuando un ladrillo ocupa pocos píxeles en pantalla. Usa Godot 4.7.2 con Mobile y Vulkan. El APK de depuración para Android ARM64 tiene el identificador `org.lieengine.radial.lab06` y la versión `2.5.0-lab.6` (20506). Puede convivir con Lab 05.
 
 ## Primera prueba en el teléfono
 
-1. En **Distrito** elige **Cerca** y **1280 × 800**. La app inicia en Muro.
-2. Pulsa **Combinar 8** y deja la app en primer plano hasta que salgan los resultados. Cada opción recorre las mismas posiciones con la luz elegida.
-3. Pulsa **Copiar resumen**. El porcentaje indica cuánto cambió el tiempo mediano de GPU frente a Auto. Un valor negativo indica menos tiempo. Revisa también el p95 del cuadro y los FPS.
-4. Comprueba la imagen con los interruptores. Revisa el contorno de las ventanas, las juntas al girar, el lado de la puerta y las sombras sobre el piso. Para repetir el ensayo del muro de Lab 04 selecciona **Muro**, **Cerca** o **Canto**, luz **59°** y la misma resolución.
+1. Abre **Distrito** con **General**, **LOD píxel**, luz a **59°** y ancho **1280**. Al arrancar viene seleccionado **Pantalla**. Fijar 1280 permite repetir la prueba de 1280 × 800.
+2. Pulsa **Probar LOD**. Deja que termine y usa **Copiar resumen**. Conserva también el JSON si necesitas revisar las muestras. Solo se guarda automáticamente el último resultado completo.
+3. Repite con **Cerca**. Examina los bordes de la puerta, las juntas y las sombras sobre el piso. Un dedo gira la vista, dos dedos acercan y desplazan, y un doble toque restablece el encuadre. **Mi vista** fija la cámara.
+4. Vuelve a **General** y usa **Pantalla** para ver si el ajuste automático elige otra resolución. Para estudiar rendimiento sostenido, **Test 15 min** repite el recorrido de LOD píxel cada 20 segundos y resume cada minuto. **Detener** conserva el resultado anterior. Salir de la app o cambiar el tamaño de la ventana cancela la prueba.
 
-Un dedo gira la cámara. Con dos puedes acercar y desplazar. Un doble toque restablece la vista. **Mi vista** fija el encuadre en la comparación. Solo se conserva automáticamente la última serie completa. Antes de iniciar otra, usa **Guardar JSON** o **Copiar JSON** si necesitas las muestras.
+**Probar LOD** ejecuta Auto → P + S → LOD píxel → LOD píxel → P + S → Auto. Cada tramo utiliza la misma cámara con 12 cuadros de preparación y 40 medidos. P + S combina paredes con sombra simple por pieza y permite aislar el aporte de Lab 06. El porcentaje de la pantalla compara la mediana de GPU con Auto. Para comparar con P + S, mira directamente los milisegundos de ambas filas, el p95 del cuadro y los cuadros de más de 25 ms. Repite en condiciones similares de brillo, carga y temperatura inicial.
 
-## Tres cambios que se pueden aislar
+El ensayo continuo usa tiempo de reloj, con histogramas de 0.1 ms y memoria de tamaño fijo. Cuenta intervalos entre cuadros completos y guarda el tiempo del visor por separado cuando existe. Los valores RD corresponden a la memoria que informa el dispositivo de renderizado. La app no lee temperatura, consumo de batería ni memoria total del proceso. Una caída de FPS por sí sola no identifica la causa.
+
+## Qué adapta el motor
+
+- **Pantalla** lee el tamaño de pantalla y ventana que reporta el sistema y calcula el área que queda para la imagen 16:10, descontando los controles. El ancho automático se redondea hacia abajo en múltiplos de 16 y se limita a 320–1280. Se puede elegir 640, 960 o 1280 manualmente.
+- **Detalle visible** usa el menor de los dos altos, el interno y el de la imagen mostrada. El ancho estimado en píxeles de cada ladrillo depende de su tamaño físico, la profundidad de su centro y la proyección de la cámara. Es una estimación de escala. No predice agudeza visual ni cuenta los píxeles ocultos. La vista individual del ladrillo mantiene el control Auto.
+- **Relieve** conserva el material, las normales y el grano. Después del primer cruce confirmado se pueden omitir refinamientos si el ladrillo ocupa hasta 36 px y el intervalo de profundidad restante equivale como máximo a 0.32 px y 4 mm. El valor en píxeles expresa la longitud axial a esa escala. No garantiza un error de imagen.
+- **Sombras** elige una representación por pared a partir de la profundidad más cercana estimada. Por encima de 24 px usa una caja por pieza, entre 8 y 24 px combina tramos de la misma fila y por debajo de 8 px agrupa rectángulos. Una banda de ±12 % evita alternar de nivel al mover poco la cámara. La representación lejana aproxima el desfase entre filas y las juntas. Respeta las celdas vacías de puertas y ventanas. La dirección del sol puede hacer visibles las diferencias.
+- **Memoria** mantiene los tres niveles preparados y comparte las transformaciones de sombra si coinciden las dimensiones, el desplazamiento y todos los huecos. Cuatro plantillas cubren el muro, las fachadas con puerta, las de ventana y las cerradas. Los tonos y giros siguen perteneciendo a cada pared. Se cambian referencias durante el recorrido sin reconstruir las cajas. En Distrito se reutilizan nueve MultiMesh con 860 transformaciones únicas entre los tres niveles. Crear una copia para cada fachada requeriría 11 540 transformaciones. Con 12 componentes de 32 bits por transformación, el contenido compartido suma 41 280 bytes. Quedan fuera los nodos, los metadatos, las tablas de estilo, los bancos y la memoria adicional del controlador.
+
+## Resultados y límites
+
+La siguiente tabla resume el [presupuesto geométrico](evidence/lab06/budgets.json) para 10 000 ladrillos. Cada ruta tiene 40 poses después de 12 pasos de preparación. Se supone que la imagen mostrada es al menos tan alta como el render. La referencia P + S asigna 120 000 triángulos de sombra. Tanto P + S como LOD píxel asignan 480 triángulos visibles en 40 prismas. Son conteos previos al descarte de Godot, sin suelo.
+
+| Render | Sombra media en General | Reducción en General | Sombra media en Cerca | Reducción en Cerca |
+| --- | ---: | ---: | ---: | ---: |
+| 640 × 400 | 9 308 | 92.2 % | 105 215 | 12.3 % |
+| 960 × 600 | 17 040 | 85.8 % | 120 000 | 0 % |
+| 1280 × 800 | 22 069 | 81.6 % | 120 000 | 0 % |
+
+El [ensayo de cómputo Vulkan](evidence/lab06/pixels-guarded.json) usó 524 288 rayos en muro, puerta, ventana y pared trasera. Hubo coincidencia en los 479 280 impactos y en todos los fallos de intersección frente al trazado completo a la misma escala. En la [primera iteración](evidence/lab06/pixels-first.json) el máximo desplazamiento axial alcanzó 15.39 mm. El límite adicional lo redujo a 3.32 mm. Las consultas radiales bajaron de 2 055 513 a 1 722 922 para los 243 172 rayos de 2 a 36 px, un 16.18 %. La reducción fue de 6.00 % en la mezcla de 2 a 1024 px. Se conserva el [control del algoritmo previo](evidence/lab06/kernel-control.json). Los resultados aíslan la búsqueda de relieve. No incluyen el costo de luces, memoria, ramas ni fotogramas completos.
+
+Una [prueba de escalado](evidence/lab06/viewport-first.json) reveló que Godot devolvía 840 × 525 unidades lógicas para un visor que ocupaba 1344 × 840 píxeles. La conversión se hace ahora con la proporción entre la ventana y el lienzo completo. Una [serie de cambios de tamaño](evidence/lab06/screens.json) repite seis resoluciones y vuelve al punto de partida. Por ejemplo, una ventana de 2712 × 1220 contiene 3.31 millones de píxeles. Con los controles de esta aplicación quedan unos 1436 × 897 píxeles para el visor tras el ajuste conservador a 16:10. Se elige un render de 1280 × 800. Son tamaños simulados en Godot. El redondeo del visor hacia abajo puede dejar un píxel disponible en cada eje.
+
+La [prueba gráfica completa](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52514794023) usó Godot Mobile y llvmpipe. En la [ventana compacta](evidence/lab06/vulkan-compact.json) el visor medía 840 × 525 y el ajuste automático eligió 832 × 520. La [ejecución a tamaño completo](evidence/lab06/vulkan-full.json) empleó una ventana de 2048 × 1152 para mostrar íntegramente el render de 1280 × 800. Se compararon siete encuadres contra Auto y P + S, cuatro de ellos con el suelo oculto para medir las siluetas. En esos cuatro, la intersección sobre unión mínima de la máscara de LOD píxel frente a Auto fue de 99.9995 %. Esta métrica no describe la fidelidad del color ni la estabilidad en movimiento.
+
+| Distrito | Auto (ms) | P + S (ms) | LOD píxel (ms) | Cambio frente a P + S |
+| --- | ---: | ---: | ---: | ---: |
+| General · 1280 × 800 | 445.88 | 185.09 | 182.01 | -1.7 % |
+| Cerca · 1280 × 800 | 534.23 | 250.11 | 266.92 | +6.7 % |
+| General · 640 × 400 | 262.02 | 97.20 | 83.68 | -13.9 % |
+| Cerca · 640 × 400 | 231.68 | 109.14 | 113.14 | +3.7 % |
+
+Medianas de 16 intervalos de cuadro por modo en la ejecución a tamaño completo. El renderizado por software, el tamaño reducido de la muestra y la carga variable del servidor limitan la comparación. Antes de elegir un modo para el juego hay que revisar los p95, el cambio con el tiempo y las sombras en movimiento en el dispositivo objetivo. La serie del APK mide 80 cuadros por modo.
+
+En la vista General la reducción de triángulos de sombra superó el 80 %, pero a 1280 × 800 el tiempo mediano de cuadro apenas bajó un 1.7 % frente a P + S. En Cerca con esa resolución los 40 muros conservaron sombra por pieza y la mediana subió un 6.7 %. El siguiente experimento sería medir el costo de elegir niveles durante el acercamiento y comparar con P + S en la GPU del teléfono. Hasta entonces, el modo LOD píxel es experimental.
+
+El [registro de Android](evidence/lab06/android-build.json) identifica el APK. Se verificaron firmas v2 y v3, alineación de 16 KiB, ausencia de permisos, los 33 archivos del escaneo, los 19 de fotografía y los límites. Se cargaron los recursos exportados en Godot sin pantalla en Linux y se repitieron los conteos de geometría. Esta comprobación no ejecuta Android. Están pendientes el comportamiento táctil, los tiempos reales de la Mali y la sesión de 15 minutos en teléfono.
+
+## Cómo repetir las pruebas
+
+El repositorio mantiene el código y los generadores. Los bancos se distribuyen aparte. Sigue [reconstruir desde el escaneo](#reconstruir-desde-el-escaneo) o copia los directorios intactos `bank`, `photo`, `relief` y el archivo `ATTRIBUTION.txt` desde el proyecto de Lab 05 a una copia de `lie2/app`. No mezcles scripts de distintas versiones. Usa una carpeta de datos desechable para las pruebas.
+
+También puedes recuperar solo los bancos y la atribución del APK de esta entrega. Este camino se probó con el código de la misma revisión y produjo los mismos presupuestos de sombra. Desde la raíz del repositorio en Bash, ajusta la ruta de `apk` y define `GODOT` con la ruta del ejecutable 4.7.2 antes de comenzar.
+
+~~~bash
+set -e
+apk="/ruta/Lie-Engine-2.5-Lab-06.apk"
+expected=$(python3 -c 'import json; print(json.load(open("lie2/evidence/lab06/android-build.json"))["sha256"])')
+printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
+work=$(mktemp -d)
+cp -R lie2/app "$work/lab"
+unzip -q "$apk" 'assets/bank/*' 'assets/photo/*' 'assets/relief/*' 'assets/ATTRIBUTION.txt' -d "$work"
+cp -R "$work/assets/." "$work/lab/"
+export XDG_DATA_HOME="$work/datos"
+"$GODOT" --headless --path "$work/lab" --editor --import --quit
+~~~
+
+Con `$work/lab` listo, ejecuta las pruebas desde la misma terminal. La prueba de captura requiere una sesión con pantalla y Vulkan.
+
+~~~bash
+mkdir -p "$work/evidence"
+export LIE2_EVIDENCE="$work/evidence"
+export XDG_DATA_HOME="$work/datos"
+"$GODOT" --headless --path "$work/lab" --script "$PWD/lie2/evidence/lab06/budget.gd"
+"$GODOT" --headless --path "$work/lab" --script "$PWD/lie2/evidence/lab06/resize.gd"
+"$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://test_pixels.gd
+for f in "$work/evidence"/pixel-*.json; do
+    python3 lie2/tools/analyze.py "$f" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
+done
+~~~
+
+El script de presupuesto usa alturas controladas y una prueba breve de 15 intervalos. El ensayo gráfico usa dos intervalos cortos. Ambos marcan `test_duration=true`. El analizador rechaza informes parciales, ensayos breves etiquetados como completos, recuentos inconsistentes y discrepancias entre cámaras de la serie comparativa.
+
+## Controles conservados de Lab 05
 
 | Control | Qué cambia | Qué revisar |
 | --- | --- | --- |
@@ -34,7 +106,7 @@ Estos conteos describen la geometría asignada a la vista antes del descarte. Ex
 
 Las fuentes y sus licencias están documentadas en [los créditos](CREDITS.md).
 
-## Qué se verificó
+## Datos históricos de Lab 05
 
 - El exportador comprobó la arquitectura, el manifiesto, los 33 binarios del escaneo, los 19 de fotografía y el mapa de límites de 49 152 bytes. El instalador pasó la verificación de firma v2 y v3 y la de alineación de 16 KiB. [Registro de compilación](evidence/lab05/android-build.json).
 - Las pruebas sin pantalla recorrieron 9 600 posiciones y comprobaron las distribuciones, los informes, la cancelación y la restauración de la vista. Las pruebas de informes usan una señal simulada para el controlador sin pantalla. Sus intervalos carecen de valor como medida de rendimiento.
@@ -44,7 +116,7 @@ Las fuentes y sus licencias están documentadas en [los créditos](CREDITS.md).
 
 ## Validación del paquete sin regenerar el escaneo
 
-Las pruebas de informes crean datos locales de prueba. Utiliza un perfil desechable para preservar cualquier resultado personal.
+Esta sección presupone que la copia de lie2/app ya tiene los bancos. Las pruebas de informes crean datos locales de prueba. Utiliza un perfil desechable para preservar cualquier resultado personal.
 
 ~~~bash
 work=$(mktemp -d)
@@ -66,6 +138,7 @@ cp lie2/vk/{check.py,test.cpp} "$work/vk/"
     cd "$work/vk"
     g++ -std=c++17 -O2 test.cpp -lvulkan -o check
     LIE2_APP="$work/lab" python3 check.py
+    LIE2_PIXELS=1 LIE2_APP="$work/lab" python3 check.py
 )
 ~~~
 
@@ -127,7 +200,7 @@ Combinar 8 recorre Auto, P, P+S, S, S+R, P+S+R, P+R y R. Después repite la seri
 - `camera` conserva giro, inclinación, distancia y las tres coordenadas del punto de enfoque por cuadro. `logical_triangles` registra la geometría asignada. Los campos `visible_primitives`, `shadow_primitives`, `visible_calls` y `shadow_calls` proceden directamente de los contadores del visor. Pueden incluir otras superficies y reflejar cuadros anteriores.
 - `memory_before` y `memory_after` registran en bytes la memoria estática de Godot y las asignaciones del dispositivo gráfico. La caché es compartida. `original_loaded` indica si el usuario ya cargó el escaneo de referencia. Estos datos no permiten atribuir memoria a cada método ni medir PSS, temperatura o potencia.
 
-El analizador admite los formatos de Lab 01 a Lab 05. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
+El analizador admite los formatos de Lab 01 a Lab 06. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
 
 Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 
@@ -160,7 +233,7 @@ python lie2/tests/cube_trace.py "$work/lab/bank" "$work/photo_trace.json" "$work
 "$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile
 ```
 
-El ZIP de Godot ya incluye los datos que se usan en la sección de validación. Conserva bank, photo, relief y ATTRIBUTION.txt juntos dentro del proyecto. La generación completa requiere descargar el GLB y las imágenes originales. Al regenerar los mapas fotográficos, photo.py también produce los límites. Para crear únicamente ese último mapa usa el siguiente comando.
+El paquete de Godot de Lab 05 contiene los bancos que se usan en la sección de validación. Conserva bank, photo, relief y ATTRIBUTION.txt juntos dentro del proyecto. La generación completa requiere descargar el GLB y las imágenes originales. Al regenerar los mapas fotográficos, photo.py también produce los límites. Para crear únicamente ese último mapa usa el siguiente comando.
 
 ~~~bash
 python3 lie2/tools/relief.py "$work/lab"
@@ -187,7 +260,7 @@ Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools y build-
 
 ```bash
 keytool -genkeypair -keystore "$work/lab.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Lie Engine 2 Laboratory,O=Lie,C=MX'
-python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.4-Lab-05.apk"
+python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.5-Lab-06.apk"
 ```
 
 El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos, además del mapa de límites. La firma se genera localmente y cambia si cambia la llave.

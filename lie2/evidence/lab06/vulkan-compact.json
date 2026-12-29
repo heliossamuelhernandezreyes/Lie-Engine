@@ -1,0 +1,426 @@
+{
+  "scope": "Linux with Godot Mobile and Vulkan via llvmpipe. Timings in milliseconds from reduced replay tests, not physical GPU measurements. FPS includes waiting and UI. Do not compare timings across jobs.",
+  "revision": "c9fe92933c0149fb3336e6f040fe70ac938b36a6",
+  "run": "https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52512248276",
+  "sha256_artifact": "4ea40c45325b244e43b4b950bf97653894ffb65d4013acf400bc71f196be1b4d",
+  "render": {
+    "counts": [
+      [
+        200,
+        10,
+        1
+      ],
+      [
+        1000,
+        142,
+        12
+      ],
+      [
+        10000,
+        1420,
+        120
+      ]
+    ],
+    "display": {
+      "automatic": true,
+      "effective_height": 520,
+      "far_px": 8.0,
+      "hysteresis": 0.12,
+      "image": [
+        840,
+        525
+      ],
+      "near_px": 24.0,
+      "screen": [
+        1600,
+        1000
+      ],
+      "window": [
+        1280,
+        720
+      ]
+    },
+    "failures": [],
+    "gpu": "llvmpipe (LLVM 22.1.2, 256 bits)",
+    "real_render": true,
+    "renderer": "mobile",
+    "views": [
+      {
+        "auto": {
+          "coverage": 52886,
+          "iou": 1.0,
+          "mae_rgb": 0.00984660814645727,
+          "mean_rgb": 0.491958692563081
+        },
+        "case": "lod-3-overview-640-59-0",
+        "logical_shadow": 3876,
+        "shadow": 3876,
+        "simple": {
+          "coverage": 52886,
+          "iou": 1.0,
+          "mae_rgb": 0.00103260708710798,
+          "mean_rgb": 0.491958692563081
+        },
+        "tiers": [
+          0,
+          6,
+          34
+        ],
+        "visible": 480
+      },
+      {
+        "auto": {
+          "coverage": 211577,
+          "iou": 0.999995273588339,
+          "mae_rgb": 0.00835285084482556,
+          "mean_rgb": 0.49188996810586
+        },
+        "case": "lod-3-overview-1280-59-0",
+        "logical_shadow": 12228,
+        "shadow": 12228,
+        "simple": {
+          "coverage": 211577,
+          "iou": 1.0,
+          "mae_rgb": 0.000595608198304728,
+          "mean_rgb": 0.49188996810586
+        },
+        "tiers": [
+          0,
+          27,
+          13
+        ],
+        "visible": 480
+      },
+      {
+        "auto": {
+          "coverage": 541983,
+          "iou": 0.999848718814398,
+          "mae_rgb": 0.00241221348120544,
+          "mean_rgb": 0.365418709966406
+        },
+        "case": "lod-2-close-960-95-0",
+        "logical_shadow": 12000,
+        "shadow": 12000,
+        "simple": {
+          "coverage": 541983,
+          "iou": 0.999848718814398,
+          "mae_rgb": 0.000558652869830343,
+          "mean_rgb": 0.365418709966406
+        },
+        "tiers": [
+          4,
+          0,
+          0
+        ],
+        "visible": 36
+      },
+      {
+        "auto": {
+          "coverage": 153575,
+          "iou": 1.0,
+          "mae_rgb": 0.00247120327899457,
+          "mean_rgb": 0.474253799131485
+        },
+        "case": "lod-1-edge-640--38-0",
+        "logical_shadow": 2400,
+        "shadow": 2400,
+        "simple": {
+          "coverage": 153575,
+          "iou": 1.0,
+          "mae_rgb": 3.40469337996182e-08,
+          "mean_rgb": 0.474253799131485
+        },
+        "tiers": [
+          1,
+          0,
+          0
+        ],
+        "visible": 12
+      },
+      {
+        "auto": {
+          "coverage": 256000,
+          "iou": 1.0,
+          "mae_rgb": 0.00180626538705352,
+          "mean_rgb": 0.359146262428811
+        },
+        "case": "lod-3-overview-640-15-1",
+        "logical_shadow": 3876,
+        "shadow": 3878,
+        "simple": {
+          "coverage": 256000,
+          "iou": 1.0,
+          "mae_rgb": 0.000253707115790651,
+          "mean_rgb": 0.359146262428811
+        },
+        "tiers": [
+          0,
+          6,
+          34
+        ],
+        "visible": 482
+      },
+      {
+        "auto": {
+          "coverage": 1024000,
+          "iou": 1.0,
+          "mae_rgb": 0.00344725419785148,
+          "mean_rgb": 0.505990855547532
+        },
+        "case": "lod-3-close-1280-59-1",
+        "logical_shadow": 114312,
+        "shadow": 114314,
+        "simple": {
+          "coverage": 1024000,
+          "iou": 1.0,
+          "mae_rgb": 0.00190344672241675,
+          "mean_rgb": 0.505990855547532
+        },
+        "tiers": [
+          38,
+          2,
+          0
+        ],
+        "visible": 182
+      },
+      {
+        "auto": {
+          "coverage": 224000,
+          "iou": 1.0,
+          "mae_rgb": 0.00158709738799371,
+          "mean_rgb": 0.328884544327001
+        },
+        "case": "lod-2-overview-640-120-1",
+        "logical_shadow": 6312,
+        "shadow": 6314,
+        "simple": {
+          "coverage": 224000,
+          "iou": 1.0,
+          "mae_rgb": 4.41526620914893e-05,
+          "mean_rgb": 0.328884544327001
+        },
+        "tiers": [
+          2,
+          2,
+          0
+        ],
+        "visible": 50
+      }
+    ]
+  },
+  "trials": [
+    {
+      "route": "overview",
+      "size": [
+        1280,
+        800
+      ],
+      "effective_height": 525,
+      "measured_per_mode": 16,
+      "observed": {
+        "auto": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 362.8055,
+            "p95_ms": 433.158
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 349.238998413086,
+            "p95_ms": 419.652008056641
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.257500007748604,
+            "p95_ms": 0.30799999833107
+          },
+          "fps": 2.69501235747385,
+          "mean_shadow_primitives": 120002
+        },
+        "wall_s": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 129.824,
+            "p95_ms": 155.501
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 117.255001068115,
+            "p95_ms": 142.091995239258
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.251999996602535,
+            "p95_ms": 0.291999995708466
+          },
+          "fps": 7.53964439267222,
+          "mean_shadow_primitives": 120002
+        },
+        "pixel": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 118.221,
+            "p95_ms": 143.687
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 105.058498382568,
+            "p95_ms": 130.205993652344
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.199000000953674,
+            "p95_ms": 0.230000004172325
+          },
+          "fps": 8.24074937254419,
+          "mean_shadow_primitives": 15893
+        }
+      },
+      "pixel_vs_wall_s_frame_p50_pct": -8.937
+    },
+    {
+      "route": "overview",
+      "size": [
+        640,
+        400
+      ],
+      "effective_height": 400,
+      "measured_per_mode": 16,
+      "observed": {
+        "auto": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 211.4425,
+            "p95_ms": 235.933
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 198.303001403809,
+            "p95_ms": 222.363006591797
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.257499992847443,
+            "p95_ms": 0.289000004529953
+          },
+          "fps": 4.69495140138431,
+          "mean_shadow_primitives": 120002
+        },
+        "wall_s": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 60.666,
+            "p95_ms": 67.837
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 47.0184993743896,
+            "p95_ms": 54.6920013427734
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.262999996542931,
+            "p95_ms": 0.284999996423721
+          },
+          "fps": 16.3525277941871,
+          "mean_shadow_primitives": 120002
+        },
+        "pixel": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 50.3325,
+            "p95_ms": 57.732
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 38.382999420166,
+            "p95_ms": 44.9269981384277
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.195500001311302,
+            "p95_ms": 0.439999997615814
+          },
+          "fps": 19.6458829596523,
+          "mean_shadow_primitives": 8883.5
+        }
+      },
+      "pixel_vs_wall_s_frame_p50_pct": -17.033
+    },
+    {
+      "route": "close",
+      "size": [
+        640,
+        400
+      ],
+      "effective_height": 400,
+      "measured_per_mode": 16,
+      "observed": {
+        "auto": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 198.12,
+            "p95_ms": 305.417
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 184.973999023438,
+            "p95_ms": 292.52099609375
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.206000000238419,
+            "p95_ms": 0.273999989032745
+          },
+          "fps": 4.9972312215763,
+          "mean_shadow_primitives": 80591
+        },
+        "wall_s": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 80.1575,
+            "p95_ms": 127.208
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 66.9010009765625,
+            "p95_ms": 114.365997314453
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.209000006318092,
+            "p95_ms": 0.307000011205673
+          },
+          "fps": 12.2155401520987,
+          "mean_shadow_primitives": 80591
+        },
+        "pixel": {
+          "frame": {
+            "n": 16,
+            "p50_ms": 79.6865,
+            "p95_ms": 127.174
+          },
+          "gpu": {
+            "n": 16,
+            "p50_ms": 66.4244995117188,
+            "p95_ms": 114.275001525879
+          },
+          "cpu": {
+            "n": 16,
+            "p50_ms": 0.164500005543232,
+            "p95_ms": 0.188999995589256
+          },
+          "fps": 12.2954913969984,
+          "mean_shadow_primitives": 77111
+        }
+      },
+      "pixel_vs_wall_s_frame_p50_pct": -0.588
+    }
+  ],
+  "short_endurance": {
+    "test_duration": true,
+    "time_seconds": 3.009643,
+    "frames": 47,
+    "intervals": 2
+  }
+}
