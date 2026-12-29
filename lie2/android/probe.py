@@ -9,11 +9,13 @@ home=Path(sys.argv[1]).resolve()
 sdk=Path(os.environ['ANDROID_HOME'])
 stage=home/'probe'
 stage.mkdir()
+shutil.copyfile(root/"lie2/app/icon.svg",stage/"icon.svg")
 shutil.copyfile(root/'lie2/app/downloads.gd',stage/'downloads.gd')
 shutil.copyfile(root/'lie2/android/test_device.gd',stage/'probe.gd')
 (stage/'project.godot').write_text('''config_version=5
 [application]
 config/name="LIE ZIP probe"
+config/icon="res://icon.svg"
 run/main_scene="res://main.tscn"
 [rendering]
 renderer/rendering_method="gl_compatibility"

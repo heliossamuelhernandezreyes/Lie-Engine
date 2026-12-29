@@ -40,7 +40,7 @@ jobs:
           unzip -p templates.tpz templates/android_debug.apk > "$t/android_debug.apk"
           echo "59e0073f0fa59f552684a861d8f4266b0b34b488a140d6657eac7dd70d1a0a0d  $t/android_debug.apk" | sha256sum -c -
           keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10 -dname 'CN=Android ZIP Test,O=Lie,C=MX'
-          python3 "$GITHUB_WORKSPACE/lie2/android/probe.py" "$work" || { tail -70 android-build.log; exit 1; }
+          python3 "$GITHUB_WORKSPACE/lie2/android/probe.py" "$work" || { grep -E "ERROR|SCRIPT ERROR" android-build.log || true; tail -70 android-build.log; exit 1; }
       - name: Check Downloads and the share chooser on an Android emulator
         run: |
           set -eo pipefail
