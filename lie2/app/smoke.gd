@@ -65,6 +65,14 @@ func mask_overlap(a: Image, b: Image, floor_image: Image=null) -> Dictionary:
             both+=int(first and second)
     return {"source":source_count,"cube":cube_count,"iou":float(both)/maxi(source_count+cube_count-both,1)}
 
+func capture_shadow(method: String, label: String) -> Image:
+    var w:=lab.world
+    check(w.set_method(method),label)
+    # A change of method may replace the renderer and reset floor visibility.
+    w.stage_floor.visible=true
+    w.groups[0].node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+    return await capture(label)
+
 func check_depth_shadow() -> void:
     var w:=lab.world
     w.home()
@@ -91,18 +99,12 @@ func check_depth_shadow() -> void:
     check(report.photo_slice.iou>0.98,"photographic depth")
     sheet.free()
     w.stage_floor.position.y=-0.05
-    w.stage_floor.visible=true
     w.distance=0.42
     w.pitch=36.0
-    var node: MultiMeshInstance3D=w.groups[0].node
-    node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-    check(w.set_method("source"),"original shadow")
-    orig=await capture("shadow-source")
-    check(w.set_method("cube"),"cube shadow")
-    var shadow:=await capture("shadow-cube")
-    check(w.set_method("auto"),"photo shadow")
-    var photo_shadow:=await capture("shadow-photo")
-    node.visible=false
+    orig=await capture_shadow("source","shadow-source")
+    var shadow:=await capture_shadow("cube","shadow-cube")
+    var photo_shadow:=await capture_shadow("auto","shadow-photo")
+    w.groups[0].node.visible=false
     var floor_img:=await capture("shadow-floor")
     report.shadow=mask_overlap(orig,shadow,floor_img)
     report.photo_shadow=mask_overlap(orig,photo_shadow,floor_img)
@@ -298,6 +300,7 @@ func run() -> void:
         print("IMAGE ",JSON.stringify(row))
         report.views.append(row)
     await check_depth_shadow()
+    check(report.has("shadow") and report.has("photo_shadow"),"shadow test completed")
     report.scenes = []
     for scene in 4:
         check(w.build(scene),"piece count")

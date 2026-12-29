@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
 PACKAGE = 'org.lieengine.radial.lab05'
-VERSION = '2.4.0-lab.5'
-CODE = 20405
+VERSION = '2.4.1-lab.5'
+CODE = 20406
 
 
 def preset():

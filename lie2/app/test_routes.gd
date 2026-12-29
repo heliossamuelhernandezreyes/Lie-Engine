@@ -22,6 +22,8 @@ func run() -> void:
         return
     verify(w.mode=="wall" and w.scenario==1 and w.triangles==12,"initial wall")
     verify(w.groups.size()==1 and w.groups[0].node is MeshInstance3D,"single wall renderer")
+    for batch in w.layouts[1].batches:
+        verify(batch.mm.mesh!=null and batch.mm.mesh==w.bank.meshes.auto,"initial mesh on dormant batches")
     verify(w.wall_mesh.surface_get_array_len(0)==8 and w.layout_hash.length()==64,"wall table and corners")
     verify(not lab.command("mode","source") and not lab.command("route","macro"),"wall controls")
     verify(w.wall_mesh.surface_get_material(0).get_shader_parameter("pigment")==w.bank.materials.auto.get_shader_parameter("pigment"),"photo map reused")

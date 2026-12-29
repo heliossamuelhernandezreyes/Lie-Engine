@@ -172,6 +172,9 @@ func prepare(index: int) -> bool:
     for group_id in blocks:
         var poses: Array = blocks[group_id]
         var mm := MultiMesh.new()
+        # The renderer computes bounds even for a cached, unmounted batch.
+        # Supply its real proxy before allocating any instances.
+        mm.mesh=bank.get_mesh("auto",0)
         mm.transform_format=MultiMesh.TRANSFORM_3D
         mm.use_custom_data=true
         mm.instance_count=poses.size()
