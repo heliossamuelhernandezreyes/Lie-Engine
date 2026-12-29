@@ -22,6 +22,15 @@ var pending_resize:=false
 var busy := false
 var cancel := false
 var latest := {}
+const Reports=preload("res://reports_zip.gd")
+const Downloads=preload("res://downloads.gd")
+var downloads:=Downloads.new()
+var archive:Dictionary={}
+var bundling:=false
+var trial_number:=0
+var trial_result:Dictionary={}
+var awaiting_share:=false
+var status_clock:=0.0
 var spinning := false
 var route := "overview"
 var fingers := {}
@@ -47,10 +56,11 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie25-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie25-last.json"))
+    if FileAccess.file_exists("user://lie26-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie26-last.json"))
         if previous is Dictionary and previous.get("schema")=="lie2-lab/6" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local","orders","measured"]):
             latest=previous
+    archive=Reports.recover()
     ready_for_input = true
     if start_pixel:
         fit_screen=true
@@ -194,6 +204,14 @@ func command(op: String, value=0) -> bool:
             begin_route()
         "spin":
             spinning = not spinning
+        "bundle":
+            if downloads.pending:
+                return false
+            automate()
+        "archive":
+            if archive.is_empty():
+                return false
+            ui.present_zip()
         "endurance":
             if not world.pixel_lod:
                 return false
@@ -214,6 +232,14 @@ func command(op: String, value=0) -> bool:
 func _process(delta: float) -> void:
     if not ready_for_input or busy:
         return
+    if downloads.pending or awaiting_share:
+        status_clock+=delta
+        if status_clock>0.35:
+            status_clock=0.0
+            var message:=downloads.status()
+            if not message.is_empty():
+                ui.transfer_result(message)
+            awaiting_share=false
     if spinning:
         world.yaw += 15.0*minf(delta,0.1)
         world.update_view()
@@ -229,7 +255,7 @@ func _notification(what: int) -> void:
             cancel = true
 
 func _input(event: InputEvent) -> void:
-    if not ready_for_input or busy or ui.dialog.visible or ui.save_dialog.visible:
+    if not ready_for_input or busy or ui.dialog.visible or ui.save_dialog.visible or ui.zip_dialog.visible or ui.zip_picker.visible:
         return
     var rect := frame.get_global_rect()
     if event is InputEventScreenTouch:
@@ -333,6 +359,8 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
             Routes.apply(world,path[0],true)
             ui.sync()
             ui.progress.text = "%s   ·   %s   ·   %d / %d" % [NAMES[scene],Bench.title(scene,order[block]),block+1,order.size()]
+            if bundling:
+                ui.progress.text="%d/4 · %s · %d · %s " % [trial_number,("General" if route=="overview" else "Cerca"),view.size.x,Bench.title(scene,order[block])]
             for i in warm:
                 Routes.apply(world,path[i])
                 await RenderingServer.frame_post_draw
@@ -385,9 +413,12 @@ func finish_trial(output:Dictionary,saved:Dictionary,was_spinning:bool) -> void:
     if pending_resize:
         refresh_display()
     output.complete=not cancel
+    if bundling:
+        trial_result=output if not cancel else {}
+        return
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie25-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie26-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()
@@ -461,3 +492,93 @@ func endurance(interval_us:int=60000000,intervals:int=15) -> void:
         output.blocks.append(bucket.record(i+1,Bench.memory()))
         output.measured+=bucket.count
     finish_trial(output,saved,was_spinning)
+
+# Reuse the same six-block comparison as the manual test. No popups, save
+# dialogs or filesystem writes between the measured passes.
+func automate(events:int=Reports.STEPS,warm:int=Reports.WARMUP) -> void:
+    if busy or bundling or events<2 or warm<2:
+        return
+    var original:=world.snapshot()
+    var settings:=[route,view.size,fit_screen,prefer_pixel,prefer_packed,spinning]
+    var keep:=DisplayServer.screen_is_kept_on()
+    DisplayServer.screen_set_keep_on(true)
+    var completed:Array=[]
+    bundling=true
+    clear_gestures()
+    spinning=false
+    var ok:=command("scene",3) and command("variant",World.PIXELS) and command("light",59)
+    for i in Reports.PLAN.size():
+        var spec:Array=Reports.PLAN[i]
+        if not ok or not command("resolution",spec[0]) or not command("route",spec[1]):
+            ok=false
+            break
+        trial_number=i+1
+        trial_result={}
+        await run_series(false,events,warm)
+        if cancel or not Reports.matches(trial_result,i,events,warm):
+            ok=false
+            break
+        completed.append(trial_result)
+    trial_result={}
+    trial_number=0
+    bundling=false
+    DisplayServer.screen_set_keep_on(keep)
+    route=settings[0]
+    view.size=settings[1]
+    fit_screen=settings[2]
+    prefer_pixel=settings[3]
+    prefer_packed=settings[4]
+    spinning=settings[5]
+    refresh_display()
+    world.restore(original)
+    if ok:
+        busy=true
+        ui.sync()
+        ui.progress.text="Comprobando ZIP…"
+        await RenderingServer.frame_post_draw
+        busy=false
+        if not cancel:
+            make_archive(completed,true,events,warm)
+    if cancel or not ok:
+        ui.progress.text="Cancelada · ZIP anterior intacto" if cancel else "Serie incompleta · vuelve a intentarlo"
+    ui.sync()
+
+func make_archive(reports:Array,automatic:bool,events:int=Reports.STEPS,warm:int=Reports.WARMUP) -> void:
+    var result:=Reports.create(reports,automatic,events,warm)
+    if result.is_empty():
+        ui.progress.text="No se creó el ZIP · revisa el espacio"
+        return
+    archive=result
+    var remembered:=Reports.remember(archive)
+    var saved:=downloads.publish(archive.path,archive.name)
+    if not saved.is_empty():
+        archive.uri=saved.uri
+        archive.public_name=saved.name
+        remembered=Reports.remember(archive)
+    ui.progress.text="ZIP en Descargas" if not archive.uri.is_empty() else "ZIP listo · elige dónde guardar"
+    ui.sync()
+    ui.present_zip("" if remembered else "No se pudo guardar el acceso para el próximo inicio.")
+
+func export_individual() -> void:
+    if busy or latest.is_empty():
+        return
+    make_archive([latest],false)
+
+func share_archive() -> void:
+    if not Reports.valid(archive):
+        ui.progress.text="No se encontró la copia interna"
+        return
+    if not archive.uri.is_empty() and downloads.share(archive.path,archive.uri):
+        awaiting_share=true
+        return
+    ui.present_zip("No se pudo compartir. Usa Guardar en… y adjunta la copia.")
+
+func choose_archive() -> void:
+    if not Reports.valid(archive):
+        ui.progress.text="No se encontró la copia interna"
+        return
+    if downloads.choose(archive.path,archive.name):
+        ui.progress.text="Elige un destino para el ZIP"
+        return
+    ui.zip_picker.current_file=archive.name
+    ui.zip_picker.popup_file_dialog()

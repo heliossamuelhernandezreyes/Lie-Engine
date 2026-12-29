@@ -55,7 +55,7 @@ static func describe(result: Dictionary) -> String:
         return Endurance.describe(result)
     var lines := PackedStringArray()
     var routes := {"edge":"Canto","macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
-    lines.append("Lie 2.5 · Lab 06    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
+    lines.append("Lie 2.6 · Lab 07    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
     lines.append("P = paredes   ·   S = sombra simple   ·   R = relieve selectivo")
     lines.append("Luz %d°   ·   %d cuadros por variante   ·   Tiempos p50 / p95 en ms" % [result.blocks[0].start.light,2*result.measured])
     for i in result.summary.size():

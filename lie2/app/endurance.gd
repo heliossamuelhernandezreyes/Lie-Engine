@@ -43,7 +43,7 @@ func record(number:int,memory:Dictionary) -> Dictionary:
 static func describe(r:Dictionary) -> String:
     var lines:=PackedStringArray()
     var routes:={"overview":"General","close":"Cerca","edge":"Canto","fixed":"Mi vista"}
-    lines.append("Lab 06    ·    LOD píxel    ·    %s   ·   %s   ·   %d × %d" % [r.summary[0].title,routes[r.route],r.size[0],r.size[1]])
+    lines.append("Lab 07    ·    LOD píxel    ·    %s   ·   %s   ·   %d × %d" % [r.summary[0].title,routes[r.route],r.size[0],r.size[1]])
     lines.append("%s   ·   %s   ·   Luz %d°" % [str(r.gpu).left(32),"Prueba corta" if r.test_duration else "15 minutos",r.start.light])
     lines.append("Tramo   ·   FPS   ·   p95 cuadro   ·   GPU p50   ·   Cuadros >25 ms   ·   RD")
     for b in r.blocks:

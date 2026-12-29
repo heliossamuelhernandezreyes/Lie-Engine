@@ -1,5 +1,7 @@
-"""Validate a Lab 01 through Lab 06 report against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01 through Lab 07 report or ZIP against the mirrored design and recompute its statistics."""
 import argparse
+import hashlib
+import zipfile
 import json
 import math
 from pathlib import Path
@@ -223,12 +225,53 @@ def analyze(r, manifest=None, photos=None):
                 note='Times include scheduling and UI. Shared bank. Timing changes alone do not diagnose temperature.')
 
 
+def analyze_archive(path, manifest=None, photos=None):
+    """Read in memory, bound decompression and verify before interpreting any numbers."""
+    plan = [('overview',[1280,800]),('close',[1280,800]),('close',[640,400]),('overview',[640,400])]
+    with zipfile.ZipFile(path) as archive:
+        files = archive.infolist()
+        names = {f.filename for f in files}
+        check(len(files) == len(names) and len(names) in (3,6), 'Missing or duplicate archive entries')
+        check({'RESUMEN.txt','manifest.json'} <= names and sum(f.file_size for f in files) <= 16*1024*1024, 'Invalid ZIP structure')
+        check(archive.read('RESUMEN.txt').decode('utf-8').strip(), 'Empty summary')
+        meta = json.loads(archive.read('manifest.json'))
+        check(meta['schema']=='lie2-zip/1' and meta['complete'] is True and meta['kind'] in ('auto','manual'), 'Incomplete archive')
+        auto = meta['kind']=='auto'
+        check(len(meta['reports'])==len(files)-2==(4 if auto else 1), 'Incorrect report count')
+        results, reference = [], None
+        for i, rec in enumerate(meta['reports']):
+            name = rec['file']
+            check(name in names and name not in ('RESUMEN.txt','manifest.json'), 'Missing report')
+            data = archive.read(name)
+            check(len(data)==rec['bytes'] and hashlib.sha256(data).hexdigest()==rec['sha256'], 'Report integrity error')
+            r = json.loads(data)
+            w,h = r['size']
+            check(name==f"{i+1:02d}-{r['route']}-{w}x{h}.json", 'Report name mismatch')
+            check(all(rec[key]==r[key] for key in ('plan','route','size','measured')) and r['version']==meta['version'], 'Report metadata mismatch')
+            result = analyze(r, manifest, photos)
+            if auto:
+                check((r['route'],r['size'])==plan[i] and r['plan']=='pair' and r['target']==11
+                      and r['summary'][0]['count']==10000 and not r['display']['automatic']
+                      and r['blocks'][0]['start']['light']==59, 'Incorrect automatic trial')
+                check(meta['test_duration'] is ((r['measured'],r['warmup'])!=(40,12)), 'Invalid trial duration flag')
+                identity = [r[k] for k in ('schema','model','system','gpu','engine','bank','photo_bank','relief','measured','warmup')]
+                if reference is None:
+                    reference = identity
+                check(reference==identity, 'Inconsistent automatic trial source')
+            results.append(result)
+        return dict(kind=meta['kind'], version=meta['version'], test_duration=meta['test_duration'], reports=results)
+
+
 if __name__=='__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('report', type=Path)
     p.add_argument('--manifest', type=Path)
     p.add_argument('--photos', type=Path)
     args = p.parse_args()
-    print(json.dumps(analyze(json.loads(args.report.read_text()),
-                             json.loads(args.manifest.read_text()) if args.manifest else None,
-                             json.loads(args.photos.read_text()) if args.photos else None),indent=2,allow_nan=False))
+    source = json.loads(args.manifest.read_text()) if args.manifest else None
+    photos = json.loads(args.photos.read_text()) if args.photos else None
+    if zipfile.is_zipfile(args.report):
+        result = analyze_archive(args.report, source, photos)
+    else:
+        result = analyze(json.loads(args.report.read_text()), source, photos)
+    print(json.dumps(result,indent=2,allow_nan=False))

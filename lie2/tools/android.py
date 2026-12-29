@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 06 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 07 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -7,18 +7,22 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
-PACKAGE = 'org.lieengine.radial.lab06'
-VERSION = '2.5.0-lab.6'
-CODE = 20506
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'android'))
+import bridge
+
+PACKAGE = 'org.lieengine.radial.lab07'
+VERSION = '2.6.0-lab.7'
+CODE = 20607
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.5')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.6')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
     text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,relief/*.bin,relief/meta.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')
@@ -63,6 +67,9 @@ def verify(stage, sdk, output):
             raise ValueError('Wrong attribution')
         if any(name.startswith(('assets/smoke.gd','assets/check.gd','assets/test_')) for name in apk.namelist()):
             raise ValueError('Test script in APK')
+        for script in ('downloads','reports_zip','lab','panels'):
+            if not apk.read('assets/'+script+'.gdc'):
+                raise ValueError('Missing script ' + script)
         if {name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('.so')} != {'arm64-v8a'}:
             raise ValueError('Unexpected native libraries')
     return dict(apk=output.name, bytes=output.stat().st_size, sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
@@ -75,6 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['stage','godot','sdk','keystore','output']:
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--bridge',type=Path,help='Use an already compiled, verified bridge folder')
     args = parser.parse_args()
     stage, godot, sdk, key, output = (item.resolve() for item in [args.stage,args.godot,args.sdk,args.keystore,args.output])
     if not (stage/'bank/capture.json').is_file() or not key.is_file() or key.is_relative_to(stage) or output.is_relative_to(stage):
@@ -86,11 +94,20 @@ def main():
     for src in (Path(__file__).resolve().parents[1]/'app').iterdir():
         if src.is_file() and src.suffix not in {'.import','.uid'} and (stage/src.name).read_bytes() != src.read_bytes():
             raise ValueError('Stale project file ' + src.name)
-    (stage/'export_presets.cfg').write_text(preset())
-    android.export(stage, godot, sdk, key, output)
+    with tempfile.TemporaryDirectory() as d:
+        work = Path(d)
+        dex = args.bridge.resolve() if args.bridge else work/'bridge'
+        if not args.bridge:
+            bridge.compile_bridge(sdk,dex)
+        temporary = work/'template.apk'
+        bridge_proof = bridge.template(sdk,dex,temporary)
+        (stage/'export_presets.cfg').write_text(preset()+f'custom_template/debug="{temporary}"\n')
+        android.export(stage, godot, sdk, key, output)
+        bridge.verify(output,bridge_proof)
     report = output.parent/'android-build.json'
     report.unlink(missing_ok=True)  # Shared exporter writes metadata for its own WALL04 preset.
     proof = verify(stage, sdk, output)
+    proof["downloads"] = bridge_proof
     report.write_text(json.dumps(proof,indent=2)+'\n')
     print(report.read_text())
 

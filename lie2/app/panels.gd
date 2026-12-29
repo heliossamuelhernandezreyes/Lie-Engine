@@ -20,12 +20,16 @@ var lamp := HSlider.new()
 var buttons := []
 var dialog := AcceptDialog.new()
 var save_dialog := FileDialog.new()
+var zip_dialog := AcceptDialog.new()
+var zip_picker := FileDialog.new()
+var share_button:Button
+var folder_button:Button
 var stage := Control.new()
 var references := OptionButton.new()
 var header := HBoxContainer.new()
 var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.5.json"
+var file_name := "Lie-Engine-2.6.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -59,7 +63,7 @@ func action(title: String, op: String, value, x: int, y: int, w: int, h: int=48)
     btn.add_theme_stylebox_override("disabled",panel_style(Color("#182c36")))
     btn.add_theme_color_override("font_disabled_color",Color("#607985"))
     btn.set_meta("choice",value)
-    btn.pressed.connect(func(): lab.command("stop" if op=="compare" and lab.busy else op,btn.get_meta("choice")))
+    btn.pressed.connect(func(): lab.command("stop" if op in ["bundle","compare"] and lab.busy else op,btn.get_meta("choice")))
     if op in ["route","endurance"]:
         btn.custom_minimum_size=Vector2(w,h)
         choices.add_child(btn)
@@ -108,16 +112,18 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2.5",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  06",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.6",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  07",15,AMBER))
     references.custom_minimum_size=Vector2(165,44)
     references.add_theme_font_size_override("font_size",16)
     references.add_theme_stylebox_override("normal",panel_style(CHIP))
     references.focus_mode=FOCUS_NONE
-    references.add_item("Lab 06")
+    references.add_item("Más pruebas")
     for id in lab.METHODS:
         references.add_item("Ver "+lab.Bench.TITLES[id])
-    references.item_selected.connect(func(i): lab.command("variant",lab.target_mask()) if i==0 else lab.command("mode",lab.METHODS[i-1]))
+    references.add_item("Combinar modos")
+    references.add_item("Medir las 4")
+    references.item_selected.connect(more)
     header.add_child(references)
     header.add_spacer(false)
     header.add_child(format_label(pixel,"",17,MUTED))
@@ -170,18 +176,18 @@ func setup(controller, frame: TextureRect) -> void:
     put(rail,line,18,513,348,1)
     put(rail,format_label(progress,lab.hint(),16,MUTED),18,517,348,29)
     progress.clip_text=true
-    action("Comparar A/B","compare",0,18,548,170,50)
-    action("Combinar 8","matrix",0,196,548,170,50)
-    action("Medir las 4","all",0,18,607,170,50)
+    action("Prueba + ZIP","bundle",0,18,548,170,50)
+    action("Último ZIP","archive",0,196,548,170,50)
+    action("Comparar A/B","compare",0,18,607,170,50)
     action("Resultados","results",0,196,607,170,50)
-    dialog.title="Lie Engine 2.5   /   Resultados"
+    dialog.title="Lie Engine 2.6   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
-    var copy := dialog.add_button("Copiar JSON",true,"copy")
+    var copy := dialog.add_button("Guardar ZIP",true,"zip")
     var short := dialog.add_button("Copiar resumen",true,"summary")
     for btn in [dialog.get_ok_button(),save,copy,short]:
         btn.custom_minimum_size=Vector2(140,46)
-        paint(btn,MINT if btn==short else CHIP)
+        paint(btn,MINT if btn==copy else CHIP)
     dialog.custom_action.connect(on_result)
     dialog.get_label().add_theme_font_size_override("font_size",16)
     dialog.get_label().add_theme_color_override("font_color",WHITE)
@@ -196,6 +202,25 @@ func setup(controller, frame: TextureRect) -> void:
     save_dialog.use_native_dialog=true
     save_dialog.file_selected.connect(write_result)
     add_child(save_dialog)
+    zip_dialog.title="Lie Engine 2.6   /   Archivo de pruebas"
+    zip_dialog.ok_button_text="Cerrar"
+    folder_button=zip_dialog.add_button("Guardar en…",true,"choose")
+    share_button=zip_dialog.add_button("Compartir ZIP",true,"share")
+    for btn in [zip_dialog.get_ok_button(),folder_button,share_button]:
+        btn.custom_minimum_size=Vector2(152,50)
+        paint(btn,MINT if btn==share_button else CHIP)
+    zip_dialog.get_label().add_theme_font_size_override("font_size",18)
+    zip_dialog.get_label().add_theme_color_override("font_color",WHITE)
+    zip_dialog.add_theme_stylebox_override("panel",backdrop)
+    zip_dialog.custom_action.connect(zip_action)
+    add_child(zip_dialog)
+    zip_picker.access=FileDialog.ACCESS_FILESYSTEM
+    zip_picker.title="Guardar ZIP"
+    zip_picker.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+    zip_picker.filters=PackedStringArray(["*.zip ; ZIP"])
+    zip_picker.use_native_dialog=true
+    zip_picker.file_selected.connect(write_zip)
+    add_child(zip_picker)
     resized.connect(arrange)
     arrange()
 
@@ -218,6 +243,7 @@ func sync() -> void:
     var w=lab.world
     references.disabled=lab.busy
     references.set_item_disabled(lab.METHODS.find("source")+1,w.scenario!=0)
+    references.set_item_disabled(lab.METHODS.size()+2,lab.route in ["fixed","macro","edge"])
     references.select(0 if w.mode in ["auto","wall"] else lab.METHODS.find(w.mode)+1)
     for item in buttons:
         var b: Button=item[0]
@@ -231,10 +257,16 @@ func sync() -> void:
             (op=="route" and lab.route==v) or (op=="fit" and lab.fit_screen) or (op=="resolution" and not lab.fit_screen and lab.view.size.x==v) or (op=="spin" and lab.spinning))
         b.disabled=(op=="endurance" and not w.pixel_lod) or (op=="variant" and v==11 and w.scenario==0) or (op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
         if op=="compare":
-            b.text="Detener" if lab.busy else ("Probar LOD" if w.pixel_lod else "Comparar A/B")
+            b.disabled=lab.bundling
+            b.text="Detener" if lab.busy and not lab.bundling else ("Probar LOD" if w.pixel_lod else "Comparar A/B")
+        if op=="archive":
+            b.disabled=lab.archive.is_empty() or lab.busy or lab.downloads.pending
+        if op=="bundle":
+            b.disabled=(lab.busy and not lab.bundling) or lab.downloads.pending
+            b.text="Detener" if lab.bundling else "Prueba + ZIP"
         if op=="matrix":
             b.text="Combinar 4" if w.scenario==0 else "Combinar 8"
-        paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
+        paint(b,AMBER if op=="bundle" or (op=="compare" and lab.busy and not lab.bundling) else (MINT if active else CHIP))
     lamp.editable=not lab.busy
     lamp.set_value_no_signal(w.light_angle)
     angle.text="%d°" % roundi(w.light_angle)
@@ -257,11 +289,11 @@ func telemetry() -> void:
         tris.text="Sombras   ·   %d pieza   /   %d fila   /   %d fachada" % [tiers[0],tiers[1],tiers[2]]
         detail.text="Pantalla %d × %d   ·   Visor %d × %d   ·   LOD %d px" % [lab.display_info.screen[0],lab.display_info.screen[1],lab.display_info.image[0],lab.display_info.image[1],lab.display_info.effective_height]
     if lab.busy:
-        detail.text="Midiendo tiempos por cuadro"
+        detail.text="Prueba automática · %d de 4 · Mantén la app abierta" % lab.trial_number if lab.bundling else "Midiendo tiempos por cuadro"
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.5-"+("continuo-" if result.plan=="endurance" else "")+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.6-"+("continuo-" if result.plan=="endurance" else "")+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 
@@ -270,10 +302,9 @@ func on_result(id: StringName) -> void:
         DisplayServer.clipboard_set(lab.Bench.describe(lab.latest))
         progress.text="Resumen copiado"
         dialog.hide()
-    elif id=="copy":
-        DisplayServer.clipboard_set(JSON.stringify(lab.latest))
-        progress.text="JSON copiado"
+    elif id=="zip":
         dialog.hide()
+        lab.export_individual()
     elif id=="save":
         dialog.hide()
         save_dialog.current_file=file_name
@@ -282,9 +313,61 @@ func on_result(id: StringName) -> void:
 func write_result(path: String) -> void:
     var file := FileAccess.open(path,FileAccess.WRITE)
     if not file:
-        progress.text="No se pudo guardar. Usa Copiar."
+        progress.text="No se guardó. Usa Guardar ZIP."
         return
     file.store_string(JSON.stringify(lab.latest,"  "))
     file.flush()
-    progress.text="JSON guardado" if file.get_error()==OK else "Error al guardar. Usa Copiar."
+    progress.text="JSON guardado" if file.get_error()==OK else "Error al guardar. Usa Guardar ZIP."
     file.close()
+
+func more(i:int) -> void:
+    if i>0 and i<=lab.METHODS.size():
+        lab.command("mode",lab.METHODS[i-1])
+    elif i>lab.METHODS.size():
+        lab.command("matrix" if i==lab.METHODS.size()+1 else "all")
+    else:
+        sync()
+
+func present_zip(message:String="") -> void:
+    var info:Dictionary=lab.archive
+    var published:bool=not info.uri.is_empty()
+    var caption:="4 de 4 recorridos completos" if info.kind=="auto" else "Prueba individual completa"
+    var lines:=PackedStringArray([caption,""])
+    if published:
+        lines.append("Guardado en Descargas")
+        lines.append(str(info.public_name).left(62))
+        lines.append("")
+        lines.append("Adjunta el ZIP completo sin descomprimirlo.")
+    else:
+        lines.append("Copia lista en la aplicación")
+        lines.append(info.name)
+        lines.append("")
+        lines.append("Pulsa Guardar en… y selecciona Descargas.")
+    if not message.is_empty():
+        lines.append(message)
+    lines.append("Incluye modelo, GPU y mediciones de la prueba.")
+    zip_dialog.dialog_text="\n".join(lines)
+    share_button.visible=published
+    paint(folder_button,CHIP if published else MINT)
+    zip_dialog.popup_centered(Vector2i(590,315))
+
+func zip_action(id:StringName) -> void:
+    zip_dialog.hide()
+    if id=="choose":
+        lab.choose_archive()
+    elif id=="share":
+        lab.share_archive()
+    sync()
+
+func transfer_result(result:String) -> void:
+    if result.begins_with("saved\n"):
+        progress.text="ZIP guardado en la carpeta elegida"
+    elif result=="cancelled":
+        progress.text="Cancelado · copia interna intacta"
+    else:
+        progress.text="Usa Último ZIP para reintentar"
+        present_zip("El sistema no completó la operación. Vuelve a intentarlo.")
+    sync()
+
+func write_zip(path:String) -> void:
+    progress.text="ZIP guardado" if lab.Reports.copy_to(lab.archive,path) else "Error · prueba otra carpeta"
