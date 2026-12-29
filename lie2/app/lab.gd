@@ -79,9 +79,9 @@ func refresh_display() -> void:
     pending_resize=false
     var sz:=get_window().size
     var screen:=DisplayServer.screen_get_size(get_window().current_screen)
-    var scale:=ui.stage.get_screen_transform().get_scale().abs()
-    var area:=Vector2i((ui.stage.size*scale).round()).min(sz).max(Vector2i.ONE)
-    var image:=World.PixelLOD.fit(area)
+    # The full-rect UI is in logical canvas units. Its screen transform
+    # omits the root canvas stretch on some backends, including X11.
+    var image:=World.PixelLOD.window_pixels(ui.stage.size,ui.size,sz)
     var old_size:=view.size
     var old_height:=world.screen_height
     if fit_screen:

@@ -104,6 +104,9 @@ func run() -> void:
     check(lab.ui.progress.text==lab.hint() and lab.hint().contains("LOD píxel"),"boot hint")
     check(lab.view.size==LOD.raster(Vector2i(lab.display_info.image[0],lab.display_info.image[1])),"auto display fit")
     check(LOD.raster(Vector2i(820,512))==Vector2i(816,510) and LOD.raster(Vector2i(2712,1220))==Vector2i(1280,800),"raster")
+    check(LOD.window_pixels(Vector2(840,525),Vector2(1280,720),Vector2i(2048,1152))==Vector2i(1344,840),"canvas stretch")
+    check(LOD.window_pixels(Vector2(840,525),Vector2(1280,720),Vector2i(1280,720))==Vector2i(840,525),"unit scale")
+    check(LOD.window_pixels(Vector2(848,530),Vector2(1600,720),Vector2i(2400,1080))==Vector2i(1272,795),"wide display")
     check(LOD.visible_height(Vector2i(1800,1000),Vector2i(640,400))==400,"resolution limit")
     check(LOD.level(8.5,2)==2 and LOD.level(7.5,1)==1 and LOD.level(9.1,2)==1,"far hysteresis")
     check(LOD.level(23,0)==0 and LOD.level(25,1)==1 and LOD.level(27,1)==0,"near hysteresis")
@@ -115,7 +118,7 @@ func run() -> void:
     if gpu:
         root.get_texture().get_image().save_png(folder.path_join("pixel-interface.png"))
         if OS.get_environment("LIE2_LARGE_VIEW")=="1":
-            check(lab.view.size==Vector2i(1280,800) and lab.display_info.effective_height==800,"full density viewport")
+            check(lab.view.size==Vector2i(1280,800) and lab.display_info.effective_height==800 and lab.display_info.image==[1344,840],"full density viewport")
     for scene in [1,2,3]:
         verify_geometry(scene)
     check(w.caster_templates.size()==4,"four unique occupancy templates")

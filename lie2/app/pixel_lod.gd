@@ -11,6 +11,13 @@ static func fit(area: Vector2i) -> Vector2i:
     var w:=maxi(1,mini(area.x,floori(area.y*1.6)))
     return Vector2i(w,maxi(1,floori(w*0.625)))
 
+# The full UI and the drawable window have the same bounds in two
+# coordinate systems. Use the actual ratio, including aspect expansion.
+static func window_pixels(stage:Vector2, canvas:Vector2, window:Vector2i) -> Vector2i:
+    var scale:=Vector2(window)/canvas.max(Vector2.ONE)
+    var area:=Vector2i((stage*scale).round()).min(window).max(Vector2i.ONE)
+    return fit(area)
+
 static func raster(pixels: Vector2i) -> Vector2i:
     var w:=clampi((fit(pixels).x/16)*16,MIN_WIDTH,MAX_WIDTH)
     return Vector2i(w,w*5/8)
