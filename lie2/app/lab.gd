@@ -14,6 +14,11 @@ var view := SubViewport.new()
 var frame := TextureRect.new()
 var ui := Panels.new()
 var ready_for_input := false
+var start_pixel := true
+var fit_screen := false
+var prefer_pixel := false
+var display_info:Dictionary={}
+var pending_resize:=false
 var busy := false
 var cancel := false
 var latest := {}
@@ -42,13 +47,52 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie24-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie24-last.json"))
-        if previous is Dictionary and previous.get("schema")=="lie2-lab/5" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local","orders","measured"]):
+    if FileAccess.file_exists("user://lie25-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie25-last.json"))
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/6" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local","orders","measured"]):
             latest=previous
     ready_for_input = true
+    if start_pixel:
+        fit_screen=true
+        prefer_pixel=true
+        world.build(3)
+        world.set_variant(World.PIXELS)
+        world.set_light(59.0)
+    refresh_display()
+    ui.stage.resized.connect(schedule_fit)
+    get_window().size_changed.connect(schedule_fit)
     ui.sync()
     ui.telemetry()
+
+func schedule_fit() -> void:
+    if not pending_resize:
+        pending_resize=true
+        call_deferred("refresh_display")
+
+func refresh_display() -> void:
+    if busy:
+        # Do not mix two pixel densities in one report.
+        if display_info.window!=[get_window().size.x,get_window().size.y]:
+            cancel=true
+        return
+    pending_resize=false
+    var sz:=get_window().size
+    var screen:=DisplayServer.screen_get_size(get_window().current_screen)
+    var scale:=ui.stage.get_screen_transform().get_scale().abs()
+    var area:=Vector2i((ui.stage.size*scale).round()).min(sz).max(Vector2i.ONE)
+    var image:=World.PixelLOD.fit(area)
+    var old_size:=view.size
+    var old_height:=world.screen_height
+    if fit_screen:
+        view.size=World.PixelLOD.raster(image)
+    world.draw_height=view.size.y
+    world.screen_height=image.y
+    display_info={"screen":[screen.x,screen.y],"window":[sz.x,sz.y],"image":[image.x,image.y],
+        "effective_height":mini(image.y,view.size.y),"automatic":fit_screen,
+        "near_px":World.PixelLOD.NEAR,"far_px":World.PixelLOD.FAR,"hysteresis":World.PixelLOD.HYSTERESIS}
+    if view.size!=old_size or world.screen_height!=old_height:
+        world.update_view(true)
+    ui.sync()
 
 func clear_gestures() -> void:
     fingers.clear()
@@ -69,6 +113,8 @@ func target_mask() -> int:
     return selected if selected!=0 else (6 if world.scenario==0 else 7)
 
 func hint() -> String:
+    if world.pixel_lod:
+        return "Auto  /  P + S  /  LOD píxel"
     return "Auto frente a %s  ·  misma luz" % Bench.TITLES[Bench.IDS[target_mask()]]
 
 func command(op: String, value=0) -> bool:
@@ -87,7 +133,12 @@ func command(op: String, value=0) -> bool:
             var light:=world.light_angle
             if (value!=0 and route=="macro") or (value!=1 and route=="edge"):
                 route="close"
-            if value>0 and world.scenario==0 and prefer_packed and world.mode=="auto":
+            if value>0 and world.scenario==0 and prefer_pixel:
+                world.mode="wall"
+                world.pixel_lod=true
+                world.simple_shadows=true
+                world.selective=false
+            elif value>0 and world.scenario==0 and prefer_packed and world.mode=="auto":
                 world.mode="wall"
             if not world.build(value):
                 return false
@@ -110,20 +161,27 @@ func command(op: String, value=0) -> bool:
                 return false
             if world.scenario!=0:
                 prefer_packed=value=="wall"
+                prefer_pixel=false
             ui.progress.text=hint()
         "toggle","variant":
             if not value is int or (op=="toggle" and value not in [1,2,4]):
                 return false
-            if not world.set_variant((world.mask() ^ value) if op=="toggle" else value):
+            var mask: int=(world.mask() & 7) ^ value if op=="toggle" else value
+            if not world.set_variant(mask):
                 return false
             if world.scenario!=0:
                 prefer_packed=world.mode=="wall"
+                prefer_pixel=world.pixel_lod
             ui.progress.text=hint()
+        "fit":
+            fit_screen=true
+            refresh_display()
         "resolution":
             if value not in WIDTHS:
                 return false
-            view.size = Vector2i(value,int(value)*5/8)
-            world.draw_height = view.size.y
+            fit_screen=false
+            view.size=Vector2i(value,int(value)*5/8)
+            refresh_display()
             world.update_view(true)
         "light":
             if (not value is float and not value is int) or not is_finite(value) or absf(value)>180:
@@ -237,6 +295,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
     spinning=false
     var output := Bench.report(view,world.bank.manifest,events,warm)
     output.route=route
+    output.display=display_info.duplicate(true)
     output.plan="matrix" if matrix else ("all" if all_scenes else "pair")
     output.target=0 if matrix else (7 if all_scenes else target_mask())
     output.relief=world.bank.relief
@@ -263,7 +322,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
         var order:=Bench.order_for(scene,output.target,matrix)
         output.orders.append(order)
         for block in order.size():
-            if cancel or not world.set_variant(Bench.IDS.find(order[block])):
+            if cancel or not world.set_variant(World.PIXELS if order[block]=="pixel" else Bench.IDS.find(order[block])):
                 cancel=true
                 break
             Routes.apply(world,path[0],true)
@@ -279,7 +338,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
             Routes.apply(world,path[warm])
             var row := {"scenario":scene,"mode":order[block],"block":block+1,"start":world.snapshot(),
                 "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[],
-                "camera":[],"visible_primitives":[],"shadow_primitives":[],"visible_calls":[],"shadow_calls":[]}
+                "camera":[],"shadow_budget":[],"shadow_tiers":[],"visible_primitives":[],"shadow_primitives":[],"visible_calls":[],"shadow_calls":[]}
             row.memory_before = Bench.memory()
             var last := Time.get_ticks_usec()
             for i in events:
@@ -297,6 +356,9 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
                 row.viewport_cpu_ms.append(cpu if cpu>0 and is_finite(cpu) else null)
                 row.logical_triangles.append(world.triangles)
                 row.camera.append(Routes.record(world))
+                if world.pixel_lod:
+                    row.shadow_budget.append(world.shadow_budget)
+                    row.shadow_tiers.append(Array(world.shadow_lods))
                 row.visible_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
                 row.shadow_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
                 row.visible_calls.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
@@ -312,10 +374,12 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
     world.restore(saved)
     spinning=was_spinning
     busy=false
+    if pending_resize:
+        refresh_display()
     output.complete=not cancel
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie24-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie25-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()

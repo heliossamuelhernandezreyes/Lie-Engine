@@ -25,7 +25,7 @@ var references := OptionButton.new()
 var header := HBoxContainer.new()
 var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.4.json"
+var file_name := "Lie-Engine-2.5.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -108,13 +108,13 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2.4",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  05",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.5",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  06",15,AMBER))
     references.custom_minimum_size=Vector2(165,44)
     references.add_theme_font_size_override("font_size",16)
     references.add_theme_stylebox_override("normal",panel_style(CHIP))
     references.focus_mode=FOCUS_NONE
-    references.add_item("Lab 05")
+    references.add_item("Lab 06")
     for id in lab.METHODS:
         references.add_item("Ver "+lab.Bench.TITLES[id])
     references.item_selected.connect(func(i): lab.command("variant",lab.target_mask()) if i==0 else lab.command("mode",lab.METHODS[i-1]))
@@ -142,11 +142,13 @@ func setup(controller, frame: TextureRect) -> void:
     label("AJUSTES DEL MOTOR",15,MUTED,18,155,320)
     action("Paredes","toggle",1,18,185,170,45)
     action("Sombra simple","toggle",2,196,185,170,45)
-    action("Relieve selectivo","toggle",4,18,236,170,45)
-    action("Base Auto","variant",0,196,236,170,45)
-    label("RESOLUCIÓN DEL VISOR",15,MUTED,18,286,320)
+    action("Relieve","toggle",4,18,236,104,45)
+    action("Auto","variant",0,128,236,86,45)
+    action("LOD píxel","variant",11,220,236,146,45)
+    label("RESOLUCIÓN   /   ANCHO EN PÍXELES",15,MUTED,18,286,320)
     for i in 3:
-        action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,317,112)
+        action(str(lab.WIDTHS[i]),"resolution",lab.WIDTHS[i],18+79*i,317,73)
+    action("Pantalla","fit",0,255,317,111)
     label("DIRECCIÓN DE LA LUZ",15,MUTED,18,373,250)
     put(rail,format_label(angle,"",18,AMBER),282,373,82,28)
     angle.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -171,7 +173,7 @@ func setup(controller, frame: TextureRect) -> void:
     action("Combinar 8","matrix",0,196,548,170,50)
     action("Medir las 4","all",0,18,607,170,50)
     action("Resultados","results",0,196,607,170,50)
-    dialog.title="Lie Engine 2.4   /   Resultados"
+    dialog.title="Lie Engine 2.5   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
     var copy := dialog.add_button("Copiar JSON",true,"copy")
@@ -224,11 +226,11 @@ func sync() -> void:
             v="edge" if w.scenario==1 else "macro"
             b.text="Canto" if v=="edge" else "Macro"
         b.set_meta("choice",v)
-        var active: bool = ((op=="scene" and w.scenario==v) or (op=="toggle" and (w.mask() & v)!=0) or (op=="variant" and w.mode=="auto" and w.mask()==0) or
-            (op=="route" and lab.route==v) or (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
-        b.disabled=(op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
+        var active: bool = ((op=="scene" and w.scenario==v) or (op=="toggle" and (w.mask() & v)!=0) or (op=="variant" and w.mode in ["auto","wall"] and w.mask()==v) or
+            (op=="route" and lab.route==v) or (op=="fit" and lab.fit_screen) or (op=="resolution" and not lab.fit_screen and lab.view.size.x==v) or (op=="spin" and lab.spinning))
+        b.disabled=(op=="variant" and v==11 and w.scenario==0) or (op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
         if op=="compare":
-            b.text="Detener" if lab.busy else "Comparar A/B"
+            b.text="Detener" if lab.busy else ("Probar LOD" if w.pixel_lod else "Comparar A/B")
         if op=="matrix":
             b.text="Combinar 4" if w.scenario==0 else "Combinar 8"
         paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
@@ -249,12 +251,16 @@ func telemetry() -> void:
         detail.text="Primer plano del ladrillo"
     if lab.route=="fixed":
         detail.text="Se medirá el encuadre actual"
+    if lab.world.pixel_lod:
+        var tiers:PackedInt32Array=lab.world.shadow_lods
+        tris.text="Sombras   ·   %d pieza   /   %d fila   /   %d fachada" % [tiers[0],tiers[1],tiers[2]]
+        detail.text="Imagen %d × %d   ·   LOD %d px" % [lab.display_info.image[0],lab.display_info.image[1],lab.display_info.effective_height]
     if lab.busy:
         detail.text="Midiendo tiempos por cuadro"
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.4-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.5-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 

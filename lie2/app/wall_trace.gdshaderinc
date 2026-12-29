@@ -59,7 +59,14 @@ bool visit_wall(vec3 exit_pos, vec3 direction, float max_span, float projection_
                 float z = ortho ? 1.0 : max(-(view_z+dot(dz_axis,center)),0.001);
                 float size_px = projection_scale/z;
                 float lod = clamp(log2(256.0/max(size_px,1.0)),0.0,3.0);
+#ifdef PIXEL_LOD
+                // Perspective changes rapidly near the eye. Always use the full
+                // reference refinements for near-field and macro work.
+                float units = size_px > 36.0 ? 1e8 : length(direction)*size_px/(2.0*half_extent.x);
+                float dist = radial_hit(p,d,end_t-begin_t,adaptive_steps(size_px),lod,units);
+#else
                 float dist = radial_hit(p,d,end_t-begin_t,adaptive_steps(size_px),lod);
+#endif
                 if (dist>=0.0) {
                     local_hit = p + d*dist;
                     offset = center + axes*local_hit*half_extent-exit_pos;

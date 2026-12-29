@@ -13,6 +13,7 @@ func verify(ok: bool, detail: String) -> void:
 
 func run() -> void:
     var lab:=Demo.new()
+    lab.start_pixel=false
     root.add_child(lab)
     lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     var w:=lab.world

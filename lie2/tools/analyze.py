@@ -1,4 +1,4 @@
-"""Validate a Lab 01 through Lab 05 report against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01 through Lab 06 report against the mirrored design and recompute its statistics."""
 import argparse
 import json
 import math
@@ -35,9 +35,10 @@ def validate_path(row, group, n, fixed):
 
 
 def analyze(r, manifest=None, photos=None):
-    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5'] and r['complete'] is True, 'Incomplete or unknown trial')
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5','lie2-lab/6'] and r['complete'] is True, 'Incomplete or unknown trial')
     cube = r['schema']!='lie2-lab/1'
-    v5 = r['schema']=='lie2-lab/5'
+    v6 = r['schema']=='lie2-lab/6'
+    v5 = v6 or r['schema']=='lie2-lab/5'
     wall = v5 or r['schema']=='lie2-lab/4'
     photo = wall or r['schema']=='lie2-lab/3'
     order = ['cube',*ORDER,'cube'] if cube else ORDER
@@ -48,7 +49,16 @@ def analyze(r, manifest=None, photos=None):
             check(r['photo_bank']==photos['sha256'] and r['scan_sha256']==photos['scan_sha256'], 'Photo bank mismatch')
     route = r.get('route') if cube else 'overview'
     check(route in ['fixed','overview','close'] or (photo and route=='macro') or (wall and route=='edge'), 'Unknown route')
-    check(r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
+    if v6:
+        screen = r['display']
+        w,h = r['size']
+        iw,ih = screen['image']
+        check(iw>0 and ih>0 and (iw<=screen['window'][0] and ih<=screen['window'][1]),'Image exceeds window')
+        check(screen['effective_height']==min(ih,h),'Wrong projected size')
+        check((screen['near_px'],screen['far_px'],screen['hysteresis'])==(24,8,.12),'Wrong thresholds')
+        if screen['automatic']:
+            check(w==max(320,min(1280,int(min(iw,ih*1.6))//16*16)) and h==w*5//8,'Wrong fitted raster')
+    check((v6 and r['display']['automatic']) or r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
     if manifest:
         check(r['scan_sha256']==manifest['scan_sha256'] and r['bank']==manifest['sha256'], 'Bank mismatch')
     blocks = r['blocks']
@@ -57,7 +67,7 @@ def analyze(r, manifest=None, photos=None):
     orders = [['wall','auto','auto','wall'] if wall and i==1 else order for i in scenes]
     if v5:
         check(r['plan'] in ('matrix','all','pair') and (r['plan']=='all')==(len(scenes)==4), 'Bad plan')
-        check(r['target']==0 if r['plan']=='matrix' else type(r['target']) is int and 1<=r['target']<=7, 'Bad target')
+        check(r['target']==0 if r['plan']=='matrix' else type(r['target']) is int and (1<=r['target']<=7 or (v6 and r['target']==11)), 'Bad target')
         check(r['plan']!='all' or r['target']==7,'Wrong all-scenes preset')
         limits = r['relief']
         check(limits['schema']=='lie2.limits.v1' and limits['format']=='RG8' and limits['bytes']==49152
@@ -69,8 +79,8 @@ def analyze(r, manifest=None, photos=None):
                 masks = [0,2,6,4] if scene==0 else [0,1,3,2,6,7,5,4]
             else:
                 check(scene!=0 or r['plan']=='all' or not r['target']&1, 'Cannot pack a single brick')
-                masks = [0, r['target'] if scene else r['target'] & 6]
-            order = [VARIANTS[v] for v in masks]
+                masks = [0,3,11] if r['target']==11 else [0, r['target'] if scene else r['target'] & 6]
+            order = ['pixel' if v==11 else VARIANTS[v] for v in masks]
             orders.append(order+order[::-1])
     if wall:
         layout = r['wall_layout']
@@ -107,7 +117,7 @@ def analyze(r, manifest=None, photos=None):
             tri = row['logical_triangles']
             check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
             if v5:
-                mask = VARIANTS.index(order[j])
+                mask = 11 if order[j]=='pixel' else VARIANTS.index(order[j])
                 packed, simple = mask & 1, mask & 2
                 loose = [1,8,16,160][scene]
                 groups = [0,1,4,40][scene] if packed else loose
@@ -117,6 +127,23 @@ def analyze(r, manifest=None, photos=None):
                 expected_start.update(mode='wall' if packed else 'auto', mask=mask, levels=[], groups=groups,
                                       logical_triangles=budget, shadow_groups=loose if simple else groups,
                                       shadow_triangles=12*COUNTS[scene] if simple else budget)
+                if v6:
+                    if mask!=11:
+                        check(not row['shadow_budget'] and not row['shadow_tiers'],'LOD on control')
+                        expected_start.update(tiers=[],panel_levels=[])
+                    else:
+                        levels=row['start']['panel_levels']
+                        check(len(levels)==groups and all(type(x) is int and x in range(3) for x in levels),'Bad LOD')
+                        costs=[(200,10,1)] if scene==1 else [(208,46,3),(256,34,4),(280,28,1),(256,34,4)]*(groups//4)
+                        first=sum(cost[x] for cost,x in zip(costs,levels))*12
+                        counts=[levels.count(t) for t in range(3)]
+                        expected_start.update(shadow_triangles=first,shadow_groups=groups,tiers=counts,panel_levels=levels)
+                        check(len(row['shadow_tiers'])==len(row['shadow_budget'])==n,'Missing LOD samples')
+                        check(counts==row['shadow_tiers'][0] and first==row['shadow_budget'][0],'Wrong first LOD')
+                        for nt,b in zip(row['shadow_tiers'],row['shadow_budget']):
+                            check(len(nt)==3 and all(type(x) is int and x>=0 for x in nt) and sum(nt)==groups,'Bad tier totals')
+                            check(type(b) is int and b%12==0 and sum(c[2] for c in costs)*12<=b<=12*COUNTS[scene],'Bad caster budget')
+                        check(row['shadow_budget']==group[2]['shadow_budget'] and row['shadow_tiers']==group[2]['shadow_tiers'],'LOD replay mismatch')
             elif order[j]=='cube' or photo:
                 budget = 12 if order[j]=='wall' else 12*COUNTS[scene]
                 if wall and scene==1:
@@ -159,6 +186,10 @@ def analyze(r, manifest=None, photos=None):
             a,b = [statistics.median(row['frame_ms']) for row in pair]
             out['frame_median_change_pct'] = round(100*(b/a-1),3)
             out['frame_over_16_67_ms'] = sum(t > 1000/60 for row in pair for t in row['frame_ms'])
+            out['frame_over_25_ms'] = sum(x>25 for x in intervals)
+            if mode=='pixel':
+                budget = pair[0]['shadow_budget']
+                out['shadow_budget_range']=[min(budget),max(budget)]
             result.append(out)
     return dict(route=route,device=r['model'], system=r['system'], gpu=r['gpu'], size=r['size'], rows=result,
                 note='Times include scheduling and UI. Shared bank. Timing changes alone do not diagnose temperature.')

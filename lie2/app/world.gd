@@ -25,6 +25,13 @@ var shadow_box := BoxMesh.new()
 const PACK := 1
 const SHADOW := 2
 const RELIEF := 4
+const PIXELS := 11
+const PixelLOD = preload("res://pixel_lod.gd")
+const PIXEL_SHADER := preload("res://pixel_wall.gdshader")
+var pixel_lod := false
+var screen_height := 800
+var shadow_budget := 0
+var shadow_lods := PackedInt32Array([0,0,0])
 var layout_hash := ""
 const WALL_SHADER := preload("res://wall.gdshader")
 var yaw := 0.0
@@ -224,14 +231,15 @@ func prepare(index: int) -> bool:
     return true
 
 func mask() -> int:
-    return int(mode=="wall") + SHADOW*int(simple_shadows) + RELIEF*int(selective)
+    return 8*int(pixel_lod) + int(mode=="wall") + SHADOW*int(simple_shadows) + RELIEF*int(selective)
 
 func set_variant(bits: int) -> bool:
-    if bits<0 or bits>7 or (scenario==0 and (bits & PACK)!=0):
+    if bits<0 or (bits>7 and bits!=PIXELS) or (scenario==0 and (bits & PACK)!=0):
         return false
     var packed := (bits & PACK)!=0
     if mode in ["wall","auto"] and mask()==bits:
         return true
+    pixel_lod=bits==PIXELS
     mode="wall" if packed else "auto"
     simple_shadows=(bits & SHADOW)!=0
     selective=(bits & RELIEF)!=0
@@ -252,16 +260,32 @@ func build(index: int, reset_camera: bool=true) -> bool:
     casters.clear()
     if (scenario>0 and mode=="source") or (scenario==0 and mode=="wall"):
         mode="auto"
+        if pixel_lod:
+            pixel_lod=false
+            simple_shadows=false
     var layout: Dictionary = layouts[index]
     bank.materials.auto.set_shader_parameter("selective",selective)
     if mode=="wall":
         for panel in layout.panels:
             var prism := MeshInstance3D.new()
+            if pixel_lod:
+                if not panel.has("proxies"):
+                    var shift:=0.25*DX if index==1 else 0.5*DZ
+                    panel.proxies=PixelLOD.compile_casters(panel.cells,shadow_box,Vector2(DX,DY),shift,bank.extent.y*0.05)
+                    # All panels keep their original texture objects and table.
+                    var original:ShaderMaterial=panel.mesh.surface_get_material(0)
+                    var material:=ShaderMaterial.new()
+                    material.shader=PIXEL_SHADER
+                    for key_name in ["radius_map","shape_normal","pigment","grain_map","half_extent","limits_map","cells","grid","shift_x","wall_extent","spacing"]:
+                        material.set_shader_parameter(key_name,original.get_shader_parameter(key_name))
+                    panel.half=original.get_shader_parameter("wall_extent")
+                    panel.pixel_material=material
+                prism.material_override=panel.pixel_material
             prism.mesh=panel.mesh
             prism.mesh.surface_get_material(0).set_shader_parameter("selective",selective)
             prism.transform=panel.frame
             add_child(prism)
-            groups.append({"node":prism})
+            groups.append({"node":prism,"panel":panel,"tier":-1})
     else:
         for batch in layout.batches:
             var node := MultiMeshInstance3D.new()
@@ -271,7 +295,15 @@ func build(index: int, reset_camera: bool=true) -> bool:
     if simple_shadows:
         for group in groups:
             group.node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        for batch in layout.batches:
+        if pixel_lod:
+            for panel in layout.panels:
+                var caster:=MultiMeshInstance3D.new()
+                caster.multimesh=panel.proxies[0]
+                caster.transform=panel.frame
+                caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+                add_child(caster)
+                casters.append(caster)
+        for batch in ([] if pixel_lod else layout.batches):
             if not batch.has("shadow"):
                 var shadow := MultiMesh.new()
                 shadow.transform_format=MultiMesh.TRANSFORM_3D
@@ -320,12 +352,33 @@ func set_method(value: String) -> bool:
         return false
     var remount := mask()!=0
     mode=value
+    pixel_lod=false
     simple_shadows=false
     selective=false
     if remount:
         return build(scenario,false)
     update_view(true)
     return bank.fault.is_empty()
+
+func update_lods(reset: bool) -> void:
+    var h:=mini(screen_height,draw_height)
+    var scale_px:=h*bank.extent.x/tan(deg_to_rad(camera.fov)*0.5)
+    var back:=camera.basis.z
+    var eye:=camera.position
+    shadow_lods.fill(0)
+    shadow_budget=0
+    for i in groups.size():
+        var group:=groups[i]
+        var panel:Dictionary=group.panel
+        if reset:
+            panel.pixel_material.set_shader_parameter("pixel_scale",float(h)/draw_height)
+        var px:=PixelLOD.width_px(eye,back,panel.frame,panel.half,scale_px)
+        var tier:=PixelLOD.level(px,-1 if reset else group.tier)
+        if group.tier!=tier:
+            casters[i].multimesh=panel.proxies[tier]
+            group.tier=tier
+        shadow_lods[tier]+=1
+        shadow_budget+=12*panel.proxies[tier].instance_count
 
 func update_view(reset: bool=false) -> void:
     pitch = clampf(pitch,-88.0 if scenario==0 else 1.0,88.0)
@@ -353,6 +406,8 @@ func update_view(reset: bool=false) -> void:
     histogram.fill(0)
     if mode=="wall":
         triangles=12*groups.size()
+        if pixel_lod:
+            update_lods(reset)
         return
     for group in groups:
         if mode in Bank.PROXIES:
@@ -388,12 +443,15 @@ func snapshot() -> Dictionary:
             "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode in Bank.PROXIES or mode=="wall" else Array(histogram)),
             "mask":mask(),"layout_sha256":layouts[scenario].sha256,
             "shadow_groups":casters.size() if simple_shadows else groups.size(),
-            "shadow_triangles":12*COUNTS[scenario] if simple_shadows else triangles,
+            "shadow_triangles":shadow_budget if pixel_lod else (12*COUNTS[scenario] if simple_shadows else triangles),
+            "tiers":Array(shadow_lods) if pixel_lod else [],
+            "panel_levels":groups.map(func(g): return g.tier) if pixel_lod else [],
             "logical_triangles":triangles,"groups":groups.size(),"pieces":COUNTS[scenario]}
 
 func restore(saved: Dictionary) -> void:
     if scenario!=saved.scenario or mode!=saved.mode or mask()!=saved.mask:
         mode=saved.mode
+        pixel_lod=saved.mask==PIXELS
         simple_shadows=(saved.mask & SHADOW)!=0
         selective=(saved.mask & RELIEF)!=0
         build(saved.scenario,false)
@@ -403,3 +461,9 @@ func restore(saved: Dictionary) -> void:
     focus = Vector3(saved.focus[0],saved.focus[1],saved.focus[2])
     set_light(saved.light)
     update_view(true)
+    if pixel_lod:
+        for i in groups.size():
+            var level:int=saved.panel_levels[i]
+            groups[i].tier=level
+            casters[i].multimesh=groups[i].panel.proxies[level]
+        update_lods(false)

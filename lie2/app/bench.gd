@@ -3,7 +3,7 @@ extends RefCounted
 # Viewport timings can be delayed. Preserve the raw sequence and never turn
 # a missing timestamp into a zero. Intervals include scheduling and display waits.
 const IDS := ["auto","wall","auto_s","wall_s","auto_r","wall_r","auto_sr","wall_sr"]
-const TITLES := {"auto":"Auto","wall":"Paredes","auto_s":"Sombras","wall_s":"P + S",
+const TITLES := {"pixel":"LOD píxel","auto":"Auto","wall":"Paredes","auto_s":"Sombras","wall_s":"P + S",
     "auto_r":"Relieve","wall_r":"P + R","auto_sr":"S + R","wall_sr":"P + S + R",
     "cube":"Lab 02","photo":"Foto 1K","surface":"Lie 2","mesh":"Malla","source":"Original"}
 
@@ -11,6 +11,8 @@ static func order_for(scene: int, target: int=7, matrix: bool=false) -> Array:
     var options := [0,2,6,4] if scene==0 else [0,1,3,2,6,7,5,4]
     if not matrix:
         options=[0,target & (6 if scene==0 else 7)]
+        if target==11 and scene>0:
+            return ["auto","wall_s","pixel","pixel","wall_s","auto"]
     var ids: Array = []
     for i in options:
         ids.append(IDS[i])
@@ -50,7 +52,7 @@ static func aggregate(blocks: Array, scenario: int, method: String) -> Dictionar
 static func describe(result: Dictionary) -> String:
     var lines := PackedStringArray()
     var routes := {"edge":"Canto","macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
-    lines.append("Lie 2.4 · Lab 05    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
+    lines.append("Lie 2.5 · Lab 06    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
     lines.append("P = paredes   ·   S = sombra simple   ·   R = relieve selectivo")
     lines.append("Luz %d°   ·   %d cuadros por variante   ·   Tiempos p50 / p95 en ms" % [result.blocks[0].start.light,2*result.measured])
     for i in result.summary.size():
@@ -71,6 +73,17 @@ static func describe(result: Dictionary) -> String:
                 best=method
         if order.size()>4 and best!="" and order.slice(0,order.size()/2).all(func(v): return group[v].gpu.n==2*result.measured):
             lines.append("Menor mediana de GPU en esta prueba · %s" % TITLES[best])
+    if result.get("target",0)==11:
+        var disp:Dictionary=result.display
+        lines.append("Pantalla %d × %d   ·   Imagen %d × %d   ·   LOD a %d px de alto" % [disp.screen[0],disp.screen[1],disp.image[0],disp.image[1],disp.effective_height])
+        var total:=0
+        var slow:=0
+        for block in result.blocks:
+            if block.mode=="pixel":
+                for t in block.frame_ms:
+                    total+=1
+                    slow+=int(t>25.0)
+        lines.append("LOD píxel   ·   %d de %d cuadros sobre 25 ms" % [slow,total])
     lines.append("Cambio de tiempo GPU frente a Auto. Menos ms es mejor.")
     return "\n".join(lines)
 
@@ -88,7 +101,7 @@ static func memory() -> Dictionary:
 
 static func report(view: SubViewport, manifest: Dictionary, count: int, warm: int) -> Dictionary:
     var hz := DisplayServer.screen_get_refresh_rate()
-    return {"schema":"lie2-lab/5","date_local":Time.get_datetime_string_from_system(),
+    return {"schema":"lie2-lab/6","date_local":Time.get_datetime_string_from_system(),
         "version":ProjectSettings.get_setting("application/config/version"),
         "engine":Engine.get_version_info().string,"system":OS.get_name(),"model":OS.get_model_name(),
         "gpu":RenderingServer.get_video_adapter_name(),"driver":RenderingServer.get_current_rendering_driver_name(),
@@ -96,4 +109,4 @@ static func report(view: SubViewport, manifest: Dictionary, count: int, warm: in
         "vsync":DisplayServer.window_get_vsync_mode(),"screen_hz":hz if hz>0 and is_finite(hz) else null,
         "scan_sha256":manifest.scan_sha256,"bank":manifest.sha256,"warmup":warm,"measured":count,
         "orders":[],"blocks":[],"summary":[],"complete":false,
-        "scope":"Frame post-draw intervals include waiting and UI. Viewport CPU/GPU in ms, potentially lagged, null if unavailable. Camera = yaw, pitch, distance, focus XYZ. Logical triangles exclude culling, floor and extra passes. Visible/shadow primitives and calls are raw viewport counters. Identical light and poses. Mask 1 packs walls, 2 replaces shadow casters with fitted opaque boxes, 4 enables bounded relief tracing. Logical shadow triangles count potential casters only. Shared cache memory (bytes), not PSS or per-method ownership. No physical power or thermal sensor."}
+        "scope":"Frame post-draw intervals include waiting and UI. Viewport CPU/GPU in ms, potentially lagged, null if unavailable. Camera = yaw, pitch, distance, focus XYZ. Logical triangles exclude culling, floor and extra passes. Visible/shadow primitives and calls are raw viewport counters. Identical light and poses. Mask 1 packs walls, 2 replaces shadow casters with fitted opaque boxes, 4 enables bounded relief tracing. 11 uses projected LOD, packed walls and cached caster tiers. Logical shadow triangles count potential casters only. Shared cache memory (bytes), not PSS or per-method ownership. No physical power or thermal sensor."}

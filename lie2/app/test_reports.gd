@@ -13,6 +13,7 @@ func verify(ok: bool, label: String) -> void:
         printerr("Report failure / "+label)
 
 func run() -> void:
+    lab.start_pixel=false
     root.add_child(lab)
     if DisplayServer.get_name()=="headless":
         process_frame.connect(func(): RenderingServer.frame_post_draw.emit())

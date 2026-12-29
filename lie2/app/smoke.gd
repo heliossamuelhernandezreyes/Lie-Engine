@@ -23,7 +23,7 @@ func capture(label: String) -> Image:
     check(image.save_png(destination.path_join(label+".png"))==OK,label+" saved")
     return image
 
-func compare(a: Image,b: Image) -> Dictionary:
+static func compare(a: Image,b: Image) -> Dictionary:
     var union_count := 0
     var both := 0
     var err := 0.0
@@ -221,7 +221,7 @@ func check_lab05() -> void:
             w.stage_floor.visible=false
             var stem:="lab05-%d-%s-"%[scene,path]
             var base:=await capture(stem+"auto")
-            for bits in [1,5,7]:
+            for bits in [1,3,5,7]:
                 check(lab.command("variant",bits),"packed option")
                 w.stage_floor.visible=false
                 var test:=await capture(stem+str(bits))
@@ -231,9 +231,9 @@ func check_lab05() -> void:
                 sample["shadow"]=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
                 print("LAB05 ",JSON.stringify(sample))
                 report.packed.append(sample)
-                check(sample.coverage>5000 and sample.iou>0.97 and sample.mae_rgb<(0.09 if bits==7 else 0.04),"packed match "+sample.label)
+                check(sample.coverage>5000 and sample.iou>0.97 and sample.mae_rgb<(0.09 if bits & 2 else 0.04),"packed match "+sample.label)
                 check(sample.visible>0 and sample.visible<=w.triangles,"prism visible counter")
-                check(sample.shadow>w.triangles if bits==7 else sample.shadow<=w.triangles,"shadow proxy counter")
+                check(sample.shadow>w.triangles if bits & 2 else sample.shadow<=w.triangles,"shadow proxy counter")
     check(lab.command("scene",2) and lab.command("route","overview"),"matrix controls")
     var saved:=w.snapshot()
     await lab.run_series(false,3,2,true)
@@ -256,6 +256,7 @@ func run() -> void:
     report.os_name = OS.get_name()
     check(report.renderer=="mobile","mobile renderer")
     lab = Demo.new()
+    lab.start_pixel=false
     root.add_child(lab)
     lab.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     if not lab.ready_for_input:

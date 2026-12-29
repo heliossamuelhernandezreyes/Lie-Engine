@@ -20,6 +20,9 @@ varying flat highp float center_z;
 uniform samplerCube radius_map : filter_linear, repeat_disable;
 #endif
 uniform highp vec3 half_extent;
+#ifdef PIXEL_LOD
+uniform highp float pixel_scale = 1.0;
+#endif
 
 varying highp vec3 box_exit;
 varying highp mat3 local_to_view;
@@ -48,7 +51,11 @@ float gap(vec3 q, float lod) {
 #endif
 }
 
+#ifdef PIXEL_LOD
+float radial_hit(vec3 p, vec3 d, float span, vec2 steps, float lod, float pixels_per_t) {
+#else
 float radial_hit(vec3 p, vec3 d, float span, vec2 steps, float lod) {
+#endif
     // Travel from the entry face, retaining a bracket on the first sampled
     // crossing. Short chords at corners get extra samples relative to length.
     float lo = 0.0;
@@ -99,6 +106,11 @@ float radial_hit(vec3 p, vec3 d, float span, vec2 steps, float lod) {
     if (below > 0.0) { return -1.0; }
     // Bounded secant refinement prevents extrapolation at chipped edges.
     for (int k=0; k<2; k++) {
+#ifdef PIXEL_LOD
+        // Preserve the hit/miss test and its bracket. Only omit refinements
+        // whose remaining span is small at the effective pixel density.
+        if ((hi-lo)*pixels_per_t <= 0.32) { break; }
+#endif
         float mid = mix(lo, hi, clamp(above/max(above-below,0.000001),0.12,0.88));
         float g = gap(p+d*mid,lod);
 #ifdef PHOTO_BRICK
@@ -173,6 +185,9 @@ void fragment() {
     // Avoid meeting bricks behind the eye when orbiting through the wall.
     float max_span = ortho ? 1e6 : max(0.0,VERTEX.z/dot(direction,dz_axis));
     float scale_px = half_extent.x * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]);
+#ifdef PIXEL_LOD
+    scale_px *= pixel_scale;
+#endif
     if (!visit_wall(clamp(box_exit,-wall_extent,wall_extent),direction,max_span,scale_px,
                     center_z,dz_axis,ortho,hit,offset,axes,style,detail_params)) { discard; }
     highp vec3 hit_view = VERTEX + local_to_view*offset;
