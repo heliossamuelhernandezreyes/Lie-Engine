@@ -12,7 +12,7 @@ def compile_bridge(sdk, out):
     jar=sdk/'platforms/android-35/android.jar'
     d8=sdk/'build-tools/36.0.0/d8'
     with tempfile.TemporaryDirectory() as temp:
-        subprocess.run(['javac','-encoding','UTF-8','-source','8','-target','8','-bootclasspath',jar,'-d',temp,SOURCE],check=True)
+        subprocess.run(['javac','-encoding','UTF-8','--release','8','-classpath',jar,'-d',temp,SOURCE],check=True)
         subprocess.run([d8,'--min-api','24','--lib',jar,'--output',out,*sorted(Path(temp).rglob('*.class'))],check=True)
     proof=dict(source_sha256=digest(SOURCE),dex_sha256=digest(out/'classes.dex'),compile_api=35,minimum_api=24)
     (out/'bridge.json').write_text(json.dumps(proof,indent=2)+'\n')
