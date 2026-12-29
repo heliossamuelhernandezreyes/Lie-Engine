@@ -101,6 +101,7 @@ func run() -> void:
     await wait_draw(6)
     var w:=lab.world
     check(lab.ready_for_input and w.scenario==3 and w.mask()==11 and lab.fit_screen,"pixel boot")
+    check(lab.ui.progress.text==lab.hint() and lab.hint().contains("LOD píxel"),"boot hint")
     check(lab.view.size==LOD.raster(Vector2i(lab.display_info.image[0],lab.display_info.image[1])),"auto display fit")
     check(LOD.raster(Vector2i(820,512))==Vector2i(816,510) and LOD.raster(Vector2i(2712,1220))==Vector2i(1280,800),"raster")
     check(LOD.visible_height(Vector2i(1800,1000),Vector2i(640,400))==400,"resolution limit")
@@ -113,6 +114,8 @@ func run() -> void:
     print("DISPLAY ",report.display,"  ",lab.view.size)
     if gpu:
         root.get_texture().get_image().save_png(folder.path_join("pixel-interface.png"))
+        if OS.get_environment("LIE2_LARGE_VIEW")=="1":
+            check(lab.view.size==Vector2i(1280,800) and lab.display_info.effective_height==800,"full density viewport")
     for scene in [1,2,3]:
         verify_geometry(scene)
     check(w.caster_templates.size()==4,"four unique occupancy templates")
@@ -127,7 +130,7 @@ func run() -> void:
     lab.command("scene",3)
     lab.command("resolution",640)
     lab.command("light",59)
-    for config in [["overview",640],["close",640],["overview",1280]]:
+    for config in [["overview",640],["close",640],["overview",1280],["close",1280]]:
         var route:String=config[0]
         var tag:=route+("-1280" if config[1]==1280 else "")
         lab.command("resolution",config[1])

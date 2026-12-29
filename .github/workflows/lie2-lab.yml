@@ -63,7 +63,7 @@ jobs:
             python lie2/tools/analyze.py "lie2-output/$route.json" --manifest lie2-output/capture.json --photos lie2-output/photo.json >"lie2-output/$route-analysis.json"
           done
           if [ -s /tmp/lie2/test_pixels.gd ]; then
-            timeout 360 xvfb-run -a -s '-screen 0 1600x1000x24' "$godot" --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://test_pixels.gd 2>&1 | tee lie2-output/pixels.log
+            LIE2_LARGE_VIEW=1 timeout 480 xvfb-run -a -s '-screen 0 2240x1400x24' "$godot" --resolution 2048x1152 --path /tmp/lie2 --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://test_pixels.gd 2>&1 | tee lie2-output/pixels.log
             test -s lie2-output/pixels.json
             for file in lie2-output/pixel-*.json; do
               python lie2/tools/analyze.py "$file" --manifest lie2-output/capture.json --photos lie2-output/photo.json >/dev/null

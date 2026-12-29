@@ -78,7 +78,7 @@ static func describe(result: Dictionary) -> String:
             lines.append("Menor mediana de GPU en esta prueba · %s" % TITLES[best])
     if result.get("target",0)==11:
         var disp:Dictionary=result.display
-        lines.append("Pantalla %d × %d   ·   Imagen %d × %d   ·   LOD a %d px de alto" % [disp.screen[0],disp.screen[1],disp.image[0],disp.image[1],disp.effective_height])
+        lines.append("Pantalla %d × %d (%.2f MP)   ·   Visor %d × %d   ·   LOD %d px" % [disp.screen[0],disp.screen[1],disp.screen[0]*disp.screen[1]/1.0e6,disp.image[0],disp.image[1],disp.effective_height])
         var total:=0
         var slow:=0
         for block in result.blocks:

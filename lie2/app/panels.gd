@@ -242,7 +242,7 @@ func sync() -> void:
 
 func telemetry() -> void:
     fps.text="Midiendo" if lab.busy else ("%d FPS" % Engine.get_frames_per_second() if Time.get_ticks_msec()>1200 and Engine.get_frames_per_second()>1 else "— FPS")
-    pixel.text="%d × %d" % [lab.view.size.x,lab.view.size.y]
+    pixel.text="Render %d × %d" % [lab.view.size.x,lab.view.size.y]
     var n: int = lab.world.groups.size()
     tris.text="%d triángulos lógicos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
     detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
@@ -255,7 +255,7 @@ func telemetry() -> void:
     if lab.world.pixel_lod:
         var tiers:PackedInt32Array=lab.world.shadow_lods
         tris.text="Sombras   ·   %d pieza   /   %d fila   /   %d fachada" % [tiers[0],tiers[1],tiers[2]]
-        detail.text="Imagen %d × %d   ·   LOD %d px" % [lab.display_info.image[0],lab.display_info.image[1],lab.display_info.effective_height]
+        detail.text="Pantalla %d × %d   ·   Visor %d × %d   ·   LOD %d px" % [lab.display_info.screen[0],lab.display_info.screen[1],lab.display_info.image[0],lab.display_info.image[1],lab.display_info.effective_height]
     if lab.busy:
         detail.text="Midiendo tiempos por cuadro"
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"

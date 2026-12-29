@@ -58,6 +58,7 @@ func _ready() -> void:
         world.build(3)
         world.set_variant(World.PIXELS)
         world.set_light(59.0)
+    ui.progress.text=hint()
     refresh_display()
     ui.stage.resized.connect(schedule_fit)
     get_window().size_changed.connect(schedule_fit)
