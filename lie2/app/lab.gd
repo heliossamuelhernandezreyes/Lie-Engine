@@ -193,6 +193,10 @@ func command(op: String, value=0) -> bool:
             begin_route()
         "spin":
             spinning = not spinning
+        "endurance":
+            if not world.pixel_lod:
+                return false
+            endurance()
         "compare","all","matrix":
             if op=="all" and route in ["fixed","macro","edge"]:
                 return false
@@ -371,6 +375,9 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
         for method in order.slice(0,order.size()/2):
             summary[method]=Bench.aggregate(output.blocks,scene,method)
         output.summary.append(summary)
+    finish_trial(output,saved,was_spinning)
+
+func finish_trial(output:Dictionary,saved:Dictionary,was_spinning:bool) -> void:
     world.restore(saved)
     spinning=was_spinning
     busy=false
@@ -384,6 +391,72 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
             file.store_string(JSON.stringify(latest,"  "))
             file.close()
         ui.present(latest)
-    ui.progress.text="Prueba cancelada" if cancel else "Comparación completa"
+    ui.progress.text="Prueba cancelada" if cancel else "Prueba completa"
     ui.sync()
     ui.telemetry()
+
+# Move at a constant angular speed independent of device FPS.
+func endurance(interval_us:int=60000000,intervals:int=15) -> void:
+    if busy or not world.pixel_lod or intervals<1 or intervals>15 or interval_us<10000:
+        return
+    busy=true
+    cancel=false
+    clear_gestures()
+    var saved:=world.snapshot()
+    var was_spinning:=spinning
+    spinning=false
+    var output:=Bench.report(view,world.bank.manifest,0,12)
+    output.plan="endurance"
+    output.route=route
+    output.target=World.PIXELS
+    output.interval_us=interval_us
+    output.intervals=intervals
+    output.cycle_us=20000000
+    output.test_duration=interval_us!=60000000 or intervals!=15
+    output.display=display_info.duplicate(true)
+    output.photo_bank=world.bank.photographic.sha256
+    output.photo_resolution=world.bank.photographic.resolution
+    output.start=saved
+    output.summary=[{"title":NAMES[world.scenario],"count":World.COUNTS[world.scenario]}]
+    output.scope="Timed LOD trial. Each block includes the whole frame crossing its boundary. p95 and p50 are 0.1 ms upper edges, null above 500 ms or if unavailable. Engine and RenderingDevice bytes, not PSS. No temperature sensor."
+    if route!="fixed":
+        world.home()
+        world.set_light(saved.light)
+    var base:=world.snapshot()
+    var rid:=view.get_viewport_rid()
+    Routes.apply(world,Routes.pose(world.scenario,route,0,output.cycle_us,base),true)
+    ui.sync()
+    ui.progress.text="Preparando prueba continua"
+    for i in output.warmup:
+        await RenderingServer.frame_post_draw
+        if cancel:
+            break
+    output.memory_before=Bench.memory()
+    var t0:=Time.get_ticks_usec()
+    var previous:=t0
+    var notice:=-1
+    for i in intervals:
+        if cancel:
+            break
+        var bucket:=Bench.Endurance.new()
+        var boundary:int=(i+1)*interval_us
+        while previous-t0<boundary:
+            var elapsed:=previous-t0
+            if elapsed/1000000!=notice:
+                notice=elapsed/1000000
+                ui.progress.text="LOD píxel   ·   %02d:%02d   /   %d min" % [notice/60,notice%60,intervals]
+            if route!="fixed":
+                Routes.apply(world,Routes.pose(world.scenario,route,elapsed%output.cycle_us,output.cycle_us,base))
+            await RenderingServer.frame_post_draw
+            if cancel:
+                break
+            var now:=Time.get_ticks_usec()
+            var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(rid)
+            bucket.add(maxi(1,now-previous),gpu)
+            previous=now
+        if cancel or bucket.count==0:
+            cancel=true
+            break
+        output.blocks.append(bucket.record(i+1,Bench.memory()))
+        output.measured+=bucket.count
+    finish_trial(output,saved,was_spinning)

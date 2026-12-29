@@ -2,6 +2,7 @@ extends RefCounted
 
 # Viewport timings can be delayed. Preserve the raw sequence and never turn
 # a missing timestamp into a zero. Intervals include scheduling and display waits.
+const Endurance = preload("res://endurance.gd")
 const IDS := ["auto","wall","auto_s","wall_s","auto_r","wall_r","auto_sr","wall_sr"]
 const TITLES := {"pixel":"LOD píxel","auto":"Auto","wall":"Paredes","auto_s":"Sombras","wall_s":"P + S",
     "auto_r":"Relieve","wall_r":"P + R","auto_sr":"S + R","wall_sr":"P + S + R",
@@ -50,6 +51,8 @@ static func aggregate(blocks: Array, scenario: int, method: String) -> Dictionar
     return {"fps":1000.0*frame.size()/elapsed if elapsed>0 else null,"frame":stats(frame),"gpu":stats(gpu),"cpu":stats(cpu)}
 
 static func describe(result: Dictionary) -> String:
+    if result.get("plan")=="endurance":
+        return Endurance.describe(result)
     var lines := PackedStringArray()
     var routes := {"edge":"Canto","macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
     lines.append("Lie 2.5 · Lab 06    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])

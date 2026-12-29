@@ -6,6 +6,7 @@ from pathlib import Path
 import json, os, subprocess, numpy as np, hashlib
 app=Path(os.environ.get('LIE2_APP', '../app')).resolve()
 os.environ['LIE2_APP'] = str(app)
+pixels=os.environ.get('LIE2_PIXELS')=='1'
 ext=np.array(json.loads((app/'photo/photo.json').read_text())['extents'])
 a=np.stack([np.fromfile(app/f'photo/radial-{i}.bin','<f2').reshape(1024,1024) for i in range(6)])
 with open('radius.bin','wb') as file:
@@ -87,6 +88,15 @@ void main(){
  result[k].b=vec4(count_full,count_fast,initial,ref_weight);
 }
 '''
+if pixels:
+    # Enable the new loop exit on the second traversal only. The first
+    # traversal retains both refinements. Both use identical textures.
+    header+='#define PIXEL_LOD\nbool enabled = false;\n'
+    trace=trace.replace('if ((hi-lo)*pixels_per_t <= 0.32) { break; }',
+                        'if (enabled && (hi-lo)*pixels_per_t <= 0.32) { used=true; break; }')
+    tail=tail.replace('selective=true;', 'enabled=true;').replace('selective=false;', 'enabled=false;')
+    tail=tail.replace('clamp(log2(256.0/px),0.0,3.0));','clamp(log2(256.0/px),0.0,3.0),1e8);')
+
 def run(side):
     nx,ny,shift=(20,10,.25) if side==-1 else (10,28,.051/.202)
     (Path('check.comp')).write_text(header%(','.join(map(str,ext)),nx,ny,shift)+trace+wall+tail)
@@ -116,7 +126,7 @@ def run(side):
         a=(-bounds-pts)/iv;b=(bounds-pts)/iv
         lo=np.minimum(a,b).max(1)
         hi=np.maximum(a,b).min(1)
-        chords.append(np.column_stack((pts+dirs*hi[:,None],np.exp2(rng.uniform(3,10,len(pts))),dirs,hi-lo)))
+        chords.append(np.column_stack((pts+dirs*hi[:,None],np.exp2(rng.uniform(1 if pixels else 3,10,len(pts))),dirs,hi-lo)))
     chords=np.vstack(chords).astype('<f4')
     chords.tofile('chords.bin')
     subprocess.run(['./check',str(nx),str(ny)],check=True)
@@ -129,10 +139,28 @@ def run(side):
     assert iou(base,ref)>.999
     assert iou(base,fast)>.999
     assert used.sum()>100
+    if pixels:
+        px=chords[:,3]
+        far=px<=36
+        axial=np.abs(base-fast)*px/(2.0*ext[0])
+        assert np.array_equal(base>=0,fast>=0)
+        assert not (initial!=weights).any()
+        assert (scount<=fcount).all() and (scount[~far]==fcount[~far]).all()
+        assert not used[~far].any() and axial[~far].max()<.001
+        assert axial.max()<=.321
+        assert err(fast,base)[-1]<=4.01
+        row=dict(side=side,rays=len(chords),hits=int((base>=0).sum()),mask_iou=float(iou(base,fast)),
+                 reference_iou=float(iou(base,ref)),full_samples=int(fcount.sum()),pixel_samples=int(scount.sum()),
+                 axial_mm=err(fast,base),max_axial_px=float(axial.max()),refinements_skipped_rays=int(used.sum()),
+                 far_rays=int(far.sum()),far_full_samples=int(fcount[far].sum()),far_pixel_samples=int(scount[far].sum()))
+        print(json.dumps(row),flush=True)
+        return row
     assert err(fast,base)[2] < .02 and err(fast,base)[3] < .1
     assert not (initial!=weights).any()
     row={'side':side,'rays':len(chords),'full_hits':int((base>=0).sum()),'iou_full_vs_brute':float(iou(base,ref)),'iou_selective_vs_full':float(iou(base,fast)),'rays_using_bounds':int(used.sum()),'full_vs_brute_mm':err(base,ref),'selective_vs_full_mm':err(fast,base),'mismatched_style':int((initial!=weights).sum()),'full_radius_samples':int(fcount.sum()),'selective_radius_samples':int(scount.sum())}
     print(json.dumps(row),flush=True)
     return row
 out={'scope':'Vulkan compute, real radial and bounds banks, isolated wall sides with CPU-prepared mips. Tests traversal, hit mask and ray distance only. Not Godot raster or mobile timing. Error in mm [p50,p95,p99,max]. -1 wall, 0 door, 1 window, 2 rear.','samples':[run(n) for n in (-1,0,1,2)]}
-Path('replay.json').write_text(json.dumps(out,indent=2)+'\n')
+if pixels:
+    out['scope']='Vulkan compute. Four real wall layouts, random chords and projected widths from 2 to 1024 px. Far subset <=36 px. Compare only the refinement exit with packed full steps at the same projected width. Axial p50/p95/p99/max in mm, equivalent axial px, not screen error or FPS.'
+Path('pixels.json' if pixels else 'replay.json').write_text(json.dumps(out,indent=2)+'\n')

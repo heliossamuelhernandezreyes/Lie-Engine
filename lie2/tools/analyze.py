@@ -34,6 +34,32 @@ def validate_path(row, group, n, fixed):
         check(len(row[name]) == n and all(type(x) is int and x >= 0 for x in row[name]), 'Invalid viewport counter')
 
 
+def endurance(r):
+    start, blocks = r['start'], r['blocks']
+    scene = start['scenario']
+    check(scene in (1,2,3) and start['mask']==r['target']==11 and start['mode']=='wall', 'Wrong sustained mode')
+    check(r['route'] in ('overview','close','fixed') or (scene==1 and r['route']=='edge'), 'Bad route')
+    check(len(r['summary'])==1 and r['summary'][0]['count']==COUNTS[scene]==start['pieces'], 'Bad scene')
+    dt, n = r['interval_us'], r['intervals']
+    check(1<=n<=15 and len(blocks)==n and dt>=10000 and r['cycle_us']==20000000, 'Wrong sustained duration')
+    check(r['test_duration'] is ((dt,n)!=(60000000,15)), 'Incorrect test label')
+    check(sum(b['frames'] for b in blocks)==r['measured'], 'Wrong frame count')
+    elapsed=0
+    for i,b in enumerate(blocks,1):
+        frames=b['frames']
+        check(type(frames) is int and frames>0 and 0<=b['over_25_ms']<=frames and b['index']==i, 'Bad block')
+        check(0<=b['gpu_n']<=frames and 0<b['longest_us']<=b['elapsed_us'], 'Bad timers')
+        check(math.isclose(1e6*frames/b['elapsed_us'],b['fps'],rel_tol=1e-6), 'Wrong FPS')
+        for key in ('frame_p95_ms','gpu_p50_ms','gpu_p95_ms'):
+            check(b[key] is None or 0<b[key]<=500, 'Bad percentile')
+        check(b['gpu_n'] or b['gpu_p50_ms'] is b['gpu_p95_ms'] is None, 'Missing GPU data')
+        elapsed+=b['elapsed_us']
+        check(0<=elapsed-i*dt<b['longest_us'], 'Wrong time boundary')
+    return dict(test_duration=r['test_duration'],size=r['size'],route=r['route'],gpu=r['gpu'],
+                seconds=elapsed/1e6,change_fps_pct=round(100*(blocks[-1]['fps']/blocks[0]['fps']-1),3),
+                rows=blocks,note=r['scope'])
+
+
 def analyze(r, manifest=None, photos=None):
     check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5','lie2-lab/6'] and r['complete'] is True, 'Incomplete or unknown trial')
     cube = r['schema']!='lie2-lab/1'
@@ -61,6 +87,8 @@ def analyze(r, manifest=None, photos=None):
     check((v6 and r['display']['automatic']) or r['size'] in [[640,400],[960,600],[1280,800]], 'Unexpected settings')
     if manifest:
         check(r['scan_sha256']==manifest['scan_sha256'] and r['bank']==manifest['sha256'], 'Bank mismatch')
+    if v6 and r['plan']=='endurance':
+        return endurance(r)
     blocks = r['blocks']
     check(len(r['summary']) in [1,4] and blocks, 'Missing or extra scenes')
     scenes = list(range(4)) if len(r['summary'])==4 else [blocks[0]['scenario']]

@@ -22,6 +22,7 @@ var selective := false
 var layouts := {}
 var casters: Array[MultiMeshInstance3D] = []
 var shadow_box := BoxMesh.new()
+var caster_templates := {}
 const PACK := 1
 const SHADOW := 2
 const RELIEF := 4
@@ -271,7 +272,16 @@ func build(index: int, reset_camera: bool=true) -> bool:
             if pixel_lod:
                 if not panel.has("proxies"):
                     var shift:=0.25*DX if index==1 else 0.5*DZ
-                    panel.proxies=PixelLOD.compile_casters(panel.cells,shadow_box,Vector2(DX,DY),shift,bank.extent.y*0.05)
+                    # Reuse only opaque caster transforms. Each panel owns
+                    # its style, textures and light response independently.
+                    var cells:Image=panel.cells
+                    var key_id:="%dx%d/%d/" % [cells.get_width(),cells.get_height(),int(index==1)]
+                    for row in cells.get_height():
+                        for col in cells.get_width():
+                            key_id+="1" if cells.get_pixel(col,row).r>0.0 else "0"
+                    if not caster_templates.has(key_id):
+                        caster_templates[key_id]=PixelLOD.compile_casters(cells,shadow_box,Vector2(DX,DY),shift,bank.extent.y*0.05)
+                    panel.proxies=caster_templates[key_id]
                     # All panels keep their original texture objects and table.
                     var original:ShaderMaterial=panel.mesh.surface_get_material(0)
                     var material:=ShaderMaterial.new()
@@ -362,7 +372,9 @@ func set_method(value: String) -> bool:
 
 func update_lods(reset: bool) -> void:
     var h:=mini(screen_height,draw_height)
-    var scale_px:=h*bank.extent.x/tan(deg_to_rad(camera.fov)*0.5)
+    var slope:=tan(deg_to_rad(camera.fov)*0.5)
+    var scale_px:=h*bank.extent.x/slope
+    var cone:=1.0/sqrt(1.0+slope*slope*(1.0+1.6*1.6))
     var back:=camera.basis.z
     var eye:=camera.position
     shadow_lods.fill(0)
@@ -372,7 +384,7 @@ func update_lods(reset: bool) -> void:
         var panel:Dictionary=group.panel
         if reset:
             panel.pixel_material.set_shader_parameter("pixel_scale",float(h)/draw_height)
-        var px:=PixelLOD.width_px(eye,back,panel.frame,panel.half,scale_px)
+        var px:=PixelLOD.width_px(eye,back,panel.frame,panel.half,scale_px,cone)
         var tier:=PixelLOD.level(px,-1 if reset else group.tier)
         if group.tier!=tier:
             casters[i].multimesh=panel.proxies[tier]

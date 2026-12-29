@@ -1,0 +1,85 @@
+{
+  "scope": "Vulkan compute. Four real wall layouts, random chords and projected widths from 2 to 1024 px. Far subset <=36 px. Compare only the refinement exit with packed full steps at the same projected width. Axial p50/p95/p99/max in mm, equivalent axial px, not screen error or FPS.",
+  "samples": [
+    {
+      "side": -1,
+      "rays": 131072,
+      "hits": 124495,
+      "mask_iou": 1.0,
+      "reference_iou": 1.0,
+      "full_samples": 1499785,
+      "pixel_samples": 1400459,
+      "axial_mm": [
+        0.0,
+        0.27749836444854703,
+        0.8941619098186481,
+        15.339374542236328
+      ],
+      "max_axial_px": 0.18895458281411565,
+      "refinements_skipped_rays": 54309,
+      "far_rays": 60762,
+      "far_full_samples": 548402,
+      "far_pixel_samples": 449076
+    },
+    {
+      "side": 0,
+      "rays": 131072,
+      "hits": 110838,
+      "mask_iou": 1.0,
+      "reference_iou": 1.0,
+      "full_samples": 1244897,
+      "pixel_samples": 1155970,
+      "axial_mm": [
+        0.0,
+        0.27430057525634766,
+        0.8817207813262978,
+        12.209415435791016
+      ],
+      "max_axial_px": 0.20338531173786095,
+      "refinements_skipped_rays": 48573,
+      "far_rays": 60913,
+      "far_full_samples": 469631,
+      "far_pixel_samples": 380704
+    },
+    {
+      "side": 1,
+      "rays": 131072,
+      "hits": 120065,
+      "mask_iou": 1.0,
+      "reference_iou": 1.0,
+      "full_samples": 1376525,
+      "pixel_samples": 1280512,
+      "axial_mm": [
+        0.0,
+        0.2745240926742545,
+        0.8710339665412908,
+        10.770320892333984
+      ],
+      "max_axial_px": 0.2227515555992049,
+      "refinements_skipped_rays": 52508,
+      "far_rays": 60788,
+      "far_full_samples": 510207,
+      "far_pixel_samples": 414194
+    },
+    {
+      "side": 2,
+      "rays": 131072,
+      "hits": 123882,
+      "mask_iou": 1.0,
+      "reference_iou": 1.0,
+      "full_samples": 1425576,
+      "pixel_samples": 1326412,
+      "axial_mm": [
+        0.0,
+        0.2699628472328185,
+        0.8831024169921875,
+        15.388668060302734
+      ],
+      "max_axial_px": 0.23022970924681105,
+      "refinements_skipped_rays": 54165,
+      "far_rays": 60709,
+      "far_full_samples": 527273,
+      "far_pixel_samples": 428109
+    }
+  ]
+}

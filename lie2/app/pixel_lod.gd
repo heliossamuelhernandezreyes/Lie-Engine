@@ -20,9 +20,13 @@ static func visible_height(image: Vector2i, internal: Vector2i) -> int:
 
 # Recompute from the closest depth of the oriented wall, not its centroid.
 # Keep nearby walls detailed even when their centre leaves the view.
-static func width_px(camera_pos: Vector3, back: Vector3, pose: Transform3D, half: Vector3, scale_px: float) -> float:
+static func width_px(camera_pos: Vector3, back: Vector3, pose: Transform3D, half: Vector3, scale_px: float, cone: float) -> float:
     var local_back: Vector3 = (back * pose.basis).abs()
-    var z: float = (camera_pos-pose.origin).dot(back)-half.dot(local_back)
+    var rel:=camera_pos-pose.origin
+    var z: float = rel.dot(back)-half.dot(local_back)
+    # Every visible point has positive depth >= distance * cos(diagonal FOV/2).
+    # This also avoids selecting near detail for distant walls behind the eye.
+    z=maxf(z,(rel.length()-half.length())*cone)
     return scale_px/maxf(z,0.01)
 
 static func level(px: float, old: int) -> int:

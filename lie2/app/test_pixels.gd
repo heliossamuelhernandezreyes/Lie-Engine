@@ -115,6 +115,9 @@ func run() -> void:
         root.get_texture().get_image().save_png(folder.path_join("pixel-interface.png"))
     for scene in [1,2,3]:
         verify_geometry(scene)
+    check(w.caster_templates.size()==4,"four unique occupancy templates")
+    check(w.layouts[3].panels[0].proxies[0]==w.layouts[2].panels[0].proxies[0],"templates shared across buildings")
+    check(w.layouts[3].panels[0].pixel_material!=w.layouts[2].panels[0].pixel_material,"separate cell styles")
     check(lab.command("scene",0) and w.mode=="auto" and not lab.command("variant",11),"single brick bypass")
     check(lab.command("scene",3) and w.mask()==11,"pixel preference")
     if gpu:
@@ -124,7 +127,10 @@ func run() -> void:
     lab.command("scene",3)
     lab.command("resolution",640)
     lab.command("light",59)
-    for route in ["overview","close"]:
+    for config in [["overview",640],["close",640],["overview",1280]]:
+        var route:String=config[0]
+        var tag:=route+("-1280" if config[1]==1280 else "")
+        lab.command("resolution",config[1])
         lab.command("route",route)
         var old:=w.snapshot()
         await lab.run_series(false,8,5)
@@ -132,10 +138,10 @@ func run() -> void:
         check(lab.latest.blocks.size()==6 and lab.latest.complete,"six blocks")
         for block in lab.latest.blocks:
             check(block.camera==lab.latest.blocks[0].camera,"identical trajectory")
-        lab.ui.write_result(folder.path_join("pixel-"+route+".json"))
+        lab.ui.write_result(folder.path_join("pixel-"+tag+".json"))
         await wait_draw()
         if gpu:
-            root.get_texture().get_image().save_png(folder.path_join("pixel-results-"+route+".png"))
+            root.get_texture().get_image().save_png(folder.path_join("pixel-results-"+tag+".png"))
         lab.ui.dialog.hide()
     var last:=lab.latest
     lab.run_series(false,8,5)
@@ -143,6 +149,25 @@ func run() -> void:
     await wait_draw(4)
     check(not lab.busy and lab.latest==last,"retain previous result")
     check(lab.command("fit") and lab.fit_screen,"fit again")
+    var before:=w.snapshot()
+    var h:=Demo.Bench.Endurance.new()
+    h.add(25000,0.0)
+    h.add(25001,1.27)
+    var rec:=h.record(1,{})
+    check(rec.frame_p95_ms==25.1 and rec.over_25_ms==1 and rec.gpu_n==1 and rec.gpu_p50_ms==1.3,"histogram")
+    await lab.endurance(1500000 if gpu else 100000,2)
+    check(lab.latest.plan=="endurance" and lab.latest.test_duration and lab.latest.blocks.size()==2 and lab.latest.measured>0,"short endurance")
+    check(w.snapshot()==before,"restore after endurance")
+    if lab.latest.plan=="endurance":
+        lab.ui.write_result(folder.path_join("pixel-endurance.json"))
+        await wait_draw()
+        if gpu:
+            root.get_texture().get_image().save_png(folder.path_join("pixel-sustained.png"))
+        lab.ui.dialog.hide()
+    last=lab.latest
+    check(lab.command("endurance") and lab.busy and lab.command("stop"),"stop endurance")
+    await wait_draw(4)
+    check(not lab.busy and lab.latest==last and w.snapshot()==before,"retain on stop")
     if folder:
         var out:=FileAccess.open(folder.path_join("pixels.json"),FileAccess.WRITE)
         out.store_string(JSON.stringify(report,"  "))

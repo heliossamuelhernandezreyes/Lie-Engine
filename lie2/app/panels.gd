@@ -60,7 +60,7 @@ func action(title: String, op: String, value, x: int, y: int, w: int, h: int=48)
     btn.add_theme_color_override("font_disabled_color",Color("#607985"))
     btn.set_meta("choice",value)
     btn.pressed.connect(func(): lab.command("stop" if op=="compare" and lab.busy else op,btn.get_meta("choice")))
-    if op=="route":
+    if op in ["route","endurance"]:
         btn.custom_minimum_size=Vector2(w,h)
         choices.add_child(btn)
     else:
@@ -127,7 +127,8 @@ func setup(controller, frame: TextureRect) -> void:
     choices.add_theme_constant_override("separation",10)
     choices.add_child(format_label(Label.new(),"CÁMARA   ",15,MUTED))
     for i in lab.Routes.IDS.size():
-        action(lab.Routes.LABELS[i],"route",lab.Routes.IDS[i],0,0,134,46)
+        action(lab.Routes.LABELS[i],"route",lab.Routes.IDS[i],0,0,125,46)
+    action("Test 15 min","endurance",0,0,0,132,46)
     add_child(foot)
     foot.add_theme_constant_override("separation",16)
     foot.add_child(format_label(tris,"",17,WHITE))
@@ -228,7 +229,7 @@ func sync() -> void:
         b.set_meta("choice",v)
         var active: bool = ((op=="scene" and w.scenario==v) or (op=="toggle" and (w.mask() & v)!=0) or (op=="variant" and w.mode in ["auto","wall"] and w.mask()==v) or
             (op=="route" and lab.route==v) or (op=="fit" and lab.fit_screen) or (op=="resolution" and not lab.fit_screen and lab.view.size.x==v) or (op=="spin" and lab.spinning))
-        b.disabled=(op=="variant" and v==11 and w.scenario==0) or (op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
+        b.disabled=(op=="endurance" and not w.pixel_lod) or (op=="variant" and v==11 and w.scenario==0) or (op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
         if op=="compare":
             b.text="Detener" if lab.busy else ("Probar LOD" if w.pixel_lod else "Comparar A/B")
         if op=="matrix":
@@ -260,7 +261,7 @@ func telemetry() -> void:
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.5-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.5-"+("continuo-" if result.plan=="endurance" else "")+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 

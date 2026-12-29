@@ -62,7 +62,8 @@ bool visit_wall(vec3 exit_pos, vec3 direction, float max_span, float projection_
 #ifdef PIXEL_LOD
                 // Perspective changes rapidly near the eye. Always use the full
                 // reference refinements for near-field and macro work.
-                float units = size_px > 36.0 ? 1e8 : length(direction)*size_px/(2.0*half_extent.x);
+                // Bound the remaining chord to at most 4 mm even at the horizon.
+                float units = size_px > 36.0 ? 1e8 : length(direction)*max(80.0,size_px/(2.0*half_extent.x));
                 float dist = radial_hit(p,d,end_t-begin_t,adaptive_steps(size_px),lod,units);
 #else
                 float dist = radial_hit(p,d,end_t-begin_t,adaptive_steps(size_px),lod);
