@@ -169,6 +169,8 @@ def build(scan, images, root):
     if len(meta['sha256'])!=19:
         raise ValueError('Wrong file set')
     (dest/'photo.json').write_text(json.dumps(meta,indent=2)+'\n')
+    import relief
+    relief.generate(root)
 
 
 if __name__=='__main__':

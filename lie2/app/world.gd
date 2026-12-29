@@ -17,6 +17,14 @@ var groups: Array[Dictionary] = []
 var scenario := 0
 var mode := "wall"
 var wall_mesh: ArrayMesh
+var simple_shadows := false
+var selective := false
+var layouts := {}
+var casters: Array[MultiMeshInstance3D] = []
+var shadow_box := BoxMesh.new()
+const PACK := 1
+const SHADOW := 2
+const RELIEF := 4
 var layout_hash := ""
 const WALL_SHADER := preload("res://wall.gdshader")
 var yaw := 0.0
@@ -64,13 +72,19 @@ func initialize() -> bool:
     mat.roughness = 0.95
     plane.material = mat
     stage_floor.mesh = plane
+    # An opaque approximation, used ONLY in the light pass. The measured
+    # lower face is shallower than the top. Keep all openings and joints.
+    shadow_box.size = 2.0*bank.extent*Vector3(0.96,0.82,0.94)
+    var opaque := StandardMaterial3D.new()
+    opaque.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    shadow_box.material = opaque
     return build(1)
 
 func set_light(degrees: float) -> void:
     light_angle = degrees
     key.rotation_degrees = Vector3(-39,light_angle,0)
 
-# The two renderers consume exactly the same ordered list of 200 poses.
+# The two renderers consume exactly the same ordered list of poses.
 # Only the active representation has nodes (including in the shadow pass).
 func variation(id: int) -> Color:
     if scenario==0:
@@ -79,62 +93,40 @@ func variation(id: int) -> Color:
                  float((id*37+19)%79)/39.0-1.0,
                  float((id*53+7)%101)/100.0-0.35,1)
 
-func pack_wall(blocks: Dictionary) -> bool:
-    if bank.extent.x>=DX*0.5 or bank.extent.y>=DY*0.5:
-        return false
-    var cells := Image.create_empty(20,10,false,Image.FORMAT_RGBAF)
-    var total := 0
-    for poses in blocks.values():
-        for pose: Transform3D in poses:
-            var y := roundi(pose.origin.y/DY-0.5)
-            var x := roundi(pose.origin.x/DX+9.5-(0.25 if y%2 else -0.25))
-            if x<0 or y<0 or x>=20 or y>=10 or cells.get_pixel(x,y).r>0.0:
-                return false
-            var style := variation(total)
-            # Two half-turn bits. All four orientations have determinant +1.
-            style.a = int(pose.basis.x.x<0.0)+2*int(pose.basis.y.y<0.0)
-            cells.set_pixel(x,y,style)
-            total+=1
-    if total!=200:
-        return false
-    var hash := HashingContext.new()
-    hash.start(HashingContext.HASH_SHA256)
-    hash.update(cells.get_data())
-    layout_hash=hash.finish().hex_encode()
+func make_prism(cells: Image, shift: float) -> ArrayMesh:
     var mat := ShaderMaterial.new()
     mat.shader = WALL_SHADER
     var shared: ShaderMaterial = bank.materials.auto
-    for channel in ["radius_map","shape_normal","pigment","grain_map","half_extent"]:
+    for channel in ["radius_map","shape_normal","pigment","grain_map","half_extent","limits_map"]:
         mat.set_shader_parameter(channel,shared.get_shader_parameter(channel))
     var table := ImageTexture.create_from_image(cells)
     if not table:
-        return false
+        return null
+    var grid := Vector2(cells.get_size())
     mat.set_shader_parameter("cells",table)
-    var half := Vector3(DX*10.25,DY*5,bank.extent.z)
+    mat.set_shader_parameter("grid",grid)
+    mat.set_shader_parameter("shift_x",shift/DX)
+    var half := Vector3(DX*grid.x*0.5+shift,DY*grid.y*0.5,bank.extent.z)
     mat.set_shader_parameter("wall_extent",half)
     mat.set_shader_parameter("spacing",Vector2(DX,DY))
-    # Reuse the signed corners and the 36 indices of the Lab 03 cage.
     var a: Array = bank.meshes.auto.surface_get_arrays(0)
     var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
     if verts.size()!=8 or a[Mesh.ARRAY_INDEX].size()!=36:
-        return false
+        return null
     for i in verts.size():
         verts[i]=verts[i].sign()*half
     a[Mesh.ARRAY_VERTEX]=verts
-    wall_mesh=ArrayMesh.new()
-    wall_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-    wall_mesh.surface_set_material(0,mat)
-    return wall_mesh.get_surface_count()==1 and wall_mesh.surface_get_array_index_len(0)==36
+    var mesh := ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+    mesh.surface_set_material(0,mat)
+    return mesh
 
-func build(index: int, reset_camera: bool=true) -> bool:
-    if index < 0 or index >= COUNTS.size():
+func prepare(index: int) -> bool:
+    if layouts.has(index):
+        return true
+    if bank.extent.x>=DX*0.5 or bank.extent.y>=DY*0.5:
         return false
-    for group in groups:
-        group.node.free()
-    groups.clear()
-    scenario = index
-    if (scenario > 0 and mode == "source") or (scenario!=1 and mode=="wall"):
-        mode = "auto"
+    var frames := {0:Transform3D(Basis.IDENTITY,Vector3(0,5*DY,0))} if index==1 else {}
     var blocks := {}
     if index == 0:
         blocks[0] = [Transform3D.IDENTITY]
@@ -155,6 +147,7 @@ func build(index: int, reset_camera: bool=true) -> bool:
             for side in 4:
                 var angle := side*PI/2.0
                 var rotate_side := Basis(Vector3.UP,angle)
+                frames[building*10+side]=Transform3D(rotate_side,origin+rotate_side*Vector3(0,14*DY,5*DX))
                 for row in 28:
                     for col in 10:
                         if side==0 and col>=3 and col<=6 and row<18:
@@ -167,34 +160,130 @@ func build(index: int, reset_camera: bool=true) -> bool:
                         place(blocks,building*100+side*10+int(row/7),origin+rotate_side*p,angle,id+1000*building)
                         id += 1
             assert(id == 1000)
+    var grid := Vector2i(20,10) if index==1 else Vector2i(10,28)
+    var shift := 0.25*DX if index==1 else 0.5*DZ
+    var panels := {}
+    for key_id in frames:
+        var cells := Image.create_empty(grid.x,grid.y,false,Image.FORMAT_RGBAF)
+        cells.fill(Color(0,0,0,0))
+        panels[key_id]={"frame":frames[key_id],"cells":cells,"count":0}
     var total := 0
-    if scenario==1 and not wall_mesh and not pack_wall(blocks):
-        bank.fault="No se pudo preparar el muro."
+    var batches := []
+    for group_id in blocks:
+        var poses: Array = blocks[group_id]
+        var mm := MultiMesh.new()
+        mm.transform_format=MultiMesh.TRANSFORM_3D
+        mm.use_custom_data=true
+        mm.instance_count=poses.size()
+        var midpoint := Vector3.ZERO
+        var panel: Dictionary = panels.get(int(group_id/10),{})
+        for i in poses.size():
+            var pose: Transform3D = poses[i]
+            var style := variation(total)
+            mm.set_instance_transform(i,pose)
+            mm.set_instance_custom_data(i,style)
+            midpoint+=pose.origin
+            total+=1
+            if index==0:
+                continue
+            # Express each oriented brick in the side's rigid local frame.
+            var local: Transform3D = panel.frame.affine_inverse()*pose
+            var y := roundi(local.origin.y/DY+0.5*(grid.y-1))
+            var stagger := shift if y%2 else -shift
+            var x := roundi((local.origin.x-stagger)/DX+0.5*(grid.x-1))
+            var center := Vector3((x-0.5*(grid.x-1))*DX+stagger,(y-0.5*(grid.y-1))*DY,0)
+            var cells: Image = panel.cells
+            if x<0 or y<0 or x>=grid.x or y>=grid.y or cells.get_pixel(x,y).r>0.0:
+                return false
+            if center.distance_to(local.origin)>0.00001 or absf(local.basis.x.x)<0.99999 or absf(local.basis.y.y)<0.99999:
+                return false
+            style.a=int(local.basis.x.x<0.0)+2*int(local.basis.y.y<0.0)
+            cells.set_pixel(x,y,style)
+            panel.count+=1
+        batches.append({"mm":mm,"center":midpoint/poses.size(),"poses":poses})
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA256)
+    for side in panels:
+        var panel: Dictionary = panels[side]
+        if panel.count!=(200 if index==1 else [208,256,280,256][side%10]):
+            return false
+        hash.update(panel.cells.get_data())
+        panel.mesh=make_prism(panel.cells,shift)
+        if not panel.mesh:
+            return false
+    var digest := hash.finish().hex_encode()
+    if index==1:
+        wall_mesh=panels[0].mesh
+        layout_hash=digest
+    if total!=COUNTS[index] or panels.size()!=[0,1,4,40][index]:
         return false
+    layouts[index]={"batches":batches,"panels":panels.values(),"sha256":digest}
+    return true
+
+func mask() -> int:
+    return int(mode=="wall") + SHADOW*int(simple_shadows) + RELIEF*int(selective)
+
+func set_variant(bits: int) -> bool:
+    if bits<0 or bits>7 or (scenario==0 and (bits & PACK)!=0):
+        return false
+    var packed := (bits & PACK)!=0
+    if mode in ["wall","auto"] and mask()==bits:
+        return true
+    mode="wall" if packed else "auto"
+    simple_shadows=(bits & SHADOW)!=0
+    selective=(bits & RELIEF)!=0
+    return build(scenario,false)
+
+func build(index: int, reset_camera: bool=true) -> bool:
+    if index < 0 or index >= COUNTS.size():
+        return false
+    scenario=index
+    if not prepare(index):
+        bank.fault="No se pudo verificar la distribución de ladrillos."
+        return false
+    for group in groups:
+        group.node.free()
+    groups.clear()
+    for caster in casters:
+        caster.free()
+    casters.clear()
+    if (scenario>0 and mode=="source") or (scenario==0 and mode=="wall"):
+        mode="auto"
+    var layout: Dictionary = layouts[index]
+    bank.materials.auto.set_shader_parameter("selective",selective)
     if mode=="wall":
-        var prism := MeshInstance3D.new()
-        prism.mesh=wall_mesh
-        prism.position.y=5.0*DY
-        add_child(prism)
-        groups.append({"node":prism})
-        total=200
+        for panel in layout.panels:
+            var prism := MeshInstance3D.new()
+            prism.mesh=panel.mesh
+            prism.mesh.surface_get_material(0).set_shader_parameter("selective",selective)
+            prism.transform=panel.frame
+            add_child(prism)
+            groups.append({"node":prism})
     else:
-        for poses in blocks.values():
-            var mm := MultiMesh.new()
-            mm.transform_format = MultiMesh.TRANSFORM_3D
-            mm.use_custom_data = true
-            mm.instance_count = poses.size()
-            var midpoint := Vector3.ZERO
-            for i in poses.size():
-                var pose: Transform3D = poses[i]
-                mm.set_instance_transform(i,pose)
-                mm.set_instance_custom_data(i,variation(total))
-                midpoint += pose.origin
-                total += 1
+        for batch in layout.batches:
             var node := MultiMeshInstance3D.new()
-            node.multimesh = mm
+            node.multimesh=batch.mm
             add_child(node)
-            groups.append({"node":node,"mm":mm,"center":midpoint/poses.size(),"level":-1})
+            groups.append({"node":node,"mm":batch.mm,"center":batch.center,"level":-1})
+    if simple_shadows:
+        for group in groups:
+            group.node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        for batch in layout.batches:
+            if not batch.has("shadow"):
+                var shadow := MultiMesh.new()
+                shadow.transform_format=MultiMesh.TRANSFORM_3D
+                shadow.mesh=shadow_box
+                shadow.instance_count=batch.mm.instance_count
+                for i in shadow.instance_count:
+                    var transform_i: Transform3D = batch.poses[i]
+                    transform_i.origin.y+=bank.extent.y*0.05
+                    shadow.set_instance_transform(i,transform_i)
+                batch.shadow=shadow
+            var caster := MultiMeshInstance3D.new()
+            caster.multimesh=batch.shadow
+            caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+            add_child(caster)
+            casters.append(caster)
     stage_floor.visible = index>0
     camera.near = 0.002 if index==0 else 0.015
     camera.far = 3.0 if index==0 else (90.0 if index==3 else 30.0)
@@ -203,7 +292,7 @@ func build(index: int, reset_camera: bool=true) -> bool:
         home()
     else:
         update_view(true)
-    return total == COUNTS[index] and bank.fault.is_empty()
+    return bank.fault.is_empty()
 
 func place(blocks: Dictionary, group: int, pos: Vector3, angle: float, id: int) -> void:
     if not blocks.has(group):
@@ -222,10 +311,14 @@ func home() -> void:
     update_view(true)
 
 func set_method(value: String) -> bool:
-    if value not in ["surface","mesh","cube","source","photo","auto","wall"] or (value=="source" and scenario!=0) or (value=="wall" and scenario!=1):
+    if value in ["auto","wall"]:
+        return set_variant(PACK if value=="wall" else 0)
+    if value not in ["surface","mesh","cube","source","photo"] or (value=="source" and scenario!=0):
         return false
-    var remount := (mode=="wall")!=(value=="wall")
-    mode = value
+    var remount := mask()!=0
+    mode=value
+    simple_shadows=false
+    selective=false
     if remount:
         return build(scenario,false)
     update_view(true)
@@ -256,7 +349,7 @@ func update_view(reset: bool=false) -> void:
     histogram.resize(7)
     histogram.fill(0)
     if mode=="wall":
-        triangles=wall_mesh.surface_get_array_index_len(0)/3
+        triangles=12*groups.size()
         return
     for group in groups:
         if mode in Bank.PROXIES:
@@ -290,13 +383,17 @@ func update_view(reset: bool=false) -> void:
 func snapshot() -> Dictionary:
     return {"scenario":scenario,"mode":mode,"yaw":yaw,"pitch":pitch,"distance":distance,
             "focus":[focus.x,focus.y,focus.z],"light":light_angle,"levels":([] if mode in Bank.PROXIES or mode=="wall" else Array(histogram)),
+            "mask":mask(),"layout_sha256":layouts[scenario].sha256,
+            "shadow_groups":casters.size() if simple_shadows else groups.size(),
+            "shadow_triangles":12*COUNTS[scenario] if simple_shadows else triangles,
             "logical_triangles":triangles,"groups":groups.size(),"pieces":COUNTS[scenario]}
 
 func restore(saved: Dictionary) -> void:
-    if scenario!=saved.scenario or (mode=="wall")!=(saved.mode=="wall"):
+    if scenario!=saved.scenario or mode!=saved.mode or mask()!=saved.mask:
         mode=saved.mode
-        build(saved.scenario)
-    mode = saved.mode
+        simple_shadows=(saved.mask & SHADOW)!=0
+        selective=(saved.mask & RELIEF)!=0
+        build(saved.scenario,false)
     yaw = saved.yaw
     pitch = saved.pitch
     distance = saved.distance

@@ -21,10 +21,11 @@ var buttons := []
 var dialog := AcceptDialog.new()
 var save_dialog := FileDialog.new()
 var stage := Control.new()
+var references := OptionButton.new()
 var header := HBoxContainer.new()
 var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.3.json"
+var file_name := "Lie-Engine-2.4.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -107,8 +108,17 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2.3",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  04",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.4",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  05",15,AMBER))
+    references.custom_minimum_size=Vector2(165,44)
+    references.add_theme_font_size_override("font_size",16)
+    references.add_theme_stylebox_override("normal",panel_style(CHIP))
+    references.focus_mode=FOCUS_NONE
+    references.add_item("Lab 05")
+    for id in lab.METHODS:
+        references.add_item("Ver "+lab.Bench.TITLES[id])
+    references.item_selected.connect(func(i): lab.command("variant",lab.target_mask()) if i==0 else lab.command("mode",lab.METHODS[i-1]))
+    header.add_child(references)
     header.add_spacer(false)
     header.add_child(format_label(pixel,"",17,MUTED))
     header.add_child(format_label(fps,"",21,MINT))
@@ -129,9 +139,11 @@ func setup(controller, frame: TextureRect) -> void:
     for i in 4:
         action(["Ladrillo  ·  1","Muro  ·  200","Edificio  ·  1 000","Distrito  ·  10 000"][i],
             "scene",i,18+178*(i%2),46+55*(i/2),170)
-    label("REPRESENTACIÓN",15,MINT,18,155,320)
-    for i in 6:
-        action(lab.Bench.TITLES[lab.METHODS[i]],"mode",i,18+118*(i%3),186+50*(i/3),112,44)
+    label("AJUSTES DEL MOTOR",15,MUTED,18,155,320)
+    action("Paredes","toggle",1,18,185,170,45)
+    action("Sombra simple","toggle",2,196,185,170,45)
+    action("Relieve selectivo","toggle",4,18,236,170,45)
+    action("Base Auto","variant",0,196,236,170,45)
     label("RESOLUCIÓN DEL VISOR",15,MUTED,18,286,320)
     for i in 3:
         action(["640 × 400","960 × 600","1280 × 800"][i],"resolution",lab.WIDTHS[i],18+118*i,317,112)
@@ -155,16 +167,18 @@ func setup(controller, frame: TextureRect) -> void:
     put(rail,line,18,513,348,1)
     put(rail,format_label(progress,lab.hint(),16,MUTED),18,517,348,29)
     progress.clip_text=true
-    action("Comparar cubos","compare",0,18,548,348,54)
-    action("Medir las 4","all",0,18,613,170,50)
-    action("Resultados","results",0,196,613,170,50)
-    dialog.title="Lie Engine 2.3   /   Resultados"
+    action("Comparar A/B","compare",0,18,548,170,50)
+    action("Combinar 8","matrix",0,196,548,170,50)
+    action("Medir las 4","all",0,18,607,170,50)
+    action("Resultados","results",0,196,607,170,50)
+    dialog.title="Lie Engine 2.4   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
     var copy := dialog.add_button("Copiar JSON",true,"copy")
-    for btn in [dialog.get_ok_button(),save,copy]:
+    var short := dialog.add_button("Copiar resumen",true,"summary")
+    for btn in [dialog.get_ok_button(),save,copy,short]:
         btn.custom_minimum_size=Vector2(140,46)
-        paint(btn,MINT if btn==save else CHIP)
+        paint(btn,MINT if btn==short else CHIP)
     dialog.custom_action.connect(on_result)
     dialog.get_label().add_theme_font_size_override("font_size",16)
     dialog.get_label().add_theme_color_override("font_color",WHITE)
@@ -199,22 +213,24 @@ func arrange() -> void:
 
 func sync() -> void:
     var w=lab.world
+    references.disabled=lab.busy
+    references.set_item_disabled(lab.METHODS.find("source")+1,w.scenario!=0)
+    references.select(0 if w.mode in ["auto","wall"] else lab.METHODS.find(w.mode)+1)
     for item in buttons:
         var b: Button=item[0]
         var op: String=item[1]
         var v=item[2]
-        if op=="mode":
-            v=lab.methods()[v]
-            b.text=lab.Bench.title(w.scenario,v)
         if op=="route" and v=="macro":
             v="edge" if w.scenario==1 else "macro"
             b.text="Canto" if v=="edge" else "Macro"
         b.set_meta("choice",v)
-        var active: bool = ((op=="scene" and w.scenario==v) or (op=="mode" and w.mode==v) or
+        var active: bool = ((op=="scene" and w.scenario==v) or (op=="toggle" and (w.mask() & v)!=0) or (op=="variant" and w.mode=="auto" and w.mask()==0) or
             (op=="route" and lab.route==v) or (op=="resolution" and lab.view.size.x==v) or (op=="spin" and lab.spinning))
-        b.disabled=(op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="mode" and v=="source" and w.scenario!=0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
+        b.disabled=(op=="all" and lab.route in ["fixed","macro","edge"]) or (lab.busy and op!="compare") or (op=="toggle" and v==1 and w.scenario==0) or (op=="results" and lab.latest.is_empty()) or (op=="route" and v=="macro" and w.scenario!=0)
         if op=="compare":
-            b.text="Detener prueba" if lab.busy else ("Comparar muro" if w.scenario==1 else "Comparar cubos")
+            b.text="Detener" if lab.busy else "Comparar A/B"
+        if op=="matrix":
+            b.text="Combinar 4" if w.scenario==0 else "Combinar 8"
         paint(b,AMBER if op=="compare" else (MINT if active else CHIP))
     lamp.editable=not lab.busy
     lamp.set_value_no_signal(w.light_angle)
@@ -238,12 +254,16 @@ func telemetry() -> void:
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.3-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.4-"+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 
 func on_result(id: StringName) -> void:
-    if id=="copy":
+    if id=="summary":
+        DisplayServer.clipboard_set(lab.Bench.describe(lab.latest))
+        progress.text="Resumen copiado"
+        dialog.hide()
+    elif id=="copy":
         DisplayServer.clipboard_set(JSON.stringify(lab.latest))
         progress.text="JSON copiado"
         dialog.hide()

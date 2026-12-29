@@ -9,6 +9,7 @@ const RADIAL := preload("res://radial.gdshader")
 const SOURCE := preload("res://source.gdshader")
 var manifest: Dictionary
 var photographic: Dictionary
+var relief: Dictionary
 var extent: Vector3
 var meshes := {}
 var materials := {}
@@ -106,6 +107,10 @@ func load_photographic() -> bool:
     var radius := cube("radial",true,true)
     if not fault.is_empty():
         return false
+    var bounds := read_limits()
+    if not bounds:
+        fault = "No se pudo verificar el mapa de relieve."
+        return false
     for method in ["photo","auto"]:
         var mat := ShaderMaterial.new()
         mat.shader = PHOTO
@@ -114,6 +119,8 @@ func load_photographic() -> bool:
         mat.set_shader_parameter("radius_map",radius)
         mat.set_shader_parameter("half_extent",extent)
         mat.set_shader_parameter("adaptive",method=="auto")
+        mat.set_shader_parameter("limits_map",bounds)
+        mat.set_shader_parameter("selective",false)
         mat.set_shader_parameter("grain_map",grain)
         materials[method]=mat
         meshes[method]=load_geometry("surface-6",mat)
@@ -157,3 +164,26 @@ func get_mesh(mode: String, level: int) -> ArrayMesh:
             meshes[mode] = load_geometry(mode,mat)
         return meshes[mode]
     return meshes["%s-%d" % [mode,level]]
+
+func read_limits() -> Cubemap:
+    var info = JSON.parse_string(FileAccess.get_file_as_string("res://relief/meta.json"))
+    var data := FileAccess.get_file_as_bytes("res://relief/limits.bin")
+    if not info is Dictionary or info.get("schema")!="lie2.limits.v1" or info.get("resolution")!=64 or info.get("padding")!=48:
+        return null
+    if info.get("format")!="RG8" or data.size()!=49152 or info.get("bytes")!=data.size() or info.get("radial",[]).size()!=6:
+        return null
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA256)
+    hash.update(data)
+    if hash.finish().hex_encode()!=info.get("sha256"):
+        return null
+    var layers: Array[Image] = []
+    for i in 6:
+        if info.radial[i]!=photographic.sha256["radial-%d.bin"%i]:
+            return null
+        layers.append(Image.create_from_data(64,64,false,Image.FORMAT_RG8,data.slice(i*8192,(i+1)*8192)))
+    var bounds := Cubemap.new()
+    if bounds.create_from_images(layers)!=OK:
+        return null
+    relief=info
+    return bounds

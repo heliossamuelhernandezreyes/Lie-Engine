@@ -1,0 +1,15 @@
+/app/bank/
+/app/photo/
+/app/relief/
+/app/ATTRIBUTION.txt
+/app/export_presets.cfg
+/app/*.uid
+/app/*.import
+*.keystore
+*.jks
+*.apk
+/vk/check
+/vk/*.bin
+/vk/*.spv
+/vk/*.comp
+/vk/replay.json

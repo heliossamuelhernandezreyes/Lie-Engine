@@ -7,6 +7,8 @@ uniform samplerCube shape_normal : filter_linear_mipmap, repeat_disable;
 #ifdef PHOTO_BRICK
 uniform samplerCube radius_map : filter_linear_mipmap, repeat_disable;
 uniform bool adaptive;
+uniform bool selective = false;
+uniform highp samplerCube limits_map : filter_nearest, repeat_disable;
 uniform sampler2D grain_map : filter_linear_mipmap, repeat_enable;
 #ifndef PACKED_WALL
 varying flat vec2 detail_params;
@@ -51,24 +53,61 @@ float radial_hit(vec3 p, vec3 d, float span, vec2 steps, float lod) {
     // crossing. Short chords at corners get extra samples relative to length.
     float lo = 0.0;
     float hi = 0.0;
-    float above = max(gap(p,lod),0.0);
-    float below = above;
+    float above = 0.0;
+    float below = 0.0;
+    float first_possible = 0.0;
+#ifdef PHOTO_BRICK
+    bool smooth_tile = false;
+    // Interior face only. The endpoint in cube UV is within 38 texels
+    // of the entry. The 48-texel halo also covers bilinear taps at mip 3.
+    // Clipped entries, short chords, seams and grazing views use full tracing.
+    if (selective && span > 0.32) {
+        vec3 axis = step(vec3(0.99999), abs(p))*sign(p);
+        float speed = -dot(d,axis);
+        if (speed > 0.70 && dot(axis,axis) == 1.0 && radius_of(p-axis) < 0.88) {
+            vec2 bounds = textureLod(limits_map,p,0.0).rg;
+            float depth = dot(p,axis);
+            float far_t = max((depth-bounds.y)/speed,0.0);
+            vec3 end_pt = p + d*far_t;
+            smooth_tile = bounds.y-bounds.x < 0.09;
+            if (far_t > steps.x && far_t < span &&
+                    radius_of(end_pt / max(bounds.y,0.001)-p) < 0.074) {
+                first_possible = far_t;
+            }
+        }
+    }
+#endif
+    // Follow the same discrete steps as Auto. Omit only texture taps
+    // before the conservative bound. Sample both ends of the first
+    // potential interval, so edges retain their original bracket.
+    bool skipped = first_possible>0.0;
+    if (!skipped) {
+        below = max(gap(p,lod),0.0);
+    }
     for (int i=0; i<48; i++) {
         lo = hi;
         above = below;
         hi = min(span, lo + min(steps.x + steps.y * float(i), 0.09 * span));
-        below = gap(p+d*hi,lod);
-        if (below <= 0.0 || hi >= span) {
-            break;
+        if (skipped) {
+            if (hi < first_possible && i<47) { continue; }
+            above = max(gap(p+d*lo,lod),0.0);
+            skipped = false;
         }
+        below = gap(p+d*hi,lod);
+        if (below <= 0.0 || hi >= span) { break; }
     }
-    if (below > 0.0) {
-        return -1.0;
-    }
+    if (below > 0.0) { return -1.0; }
     // Bounded secant refinement prevents extrapolation at chipped edges.
     for (int k=0; k<2; k++) {
         float mid = mix(lo, hi, clamp(above/max(above-below,0.000001),0.12,0.88));
         float g = gap(p+d*mid,lod);
+#ifdef PHOTO_BRICK
+        // A nearly converged secant on the interior can finish one tap early.
+        // Retain the second refinement on steep or ambiguous crossings.
+        if (smooth_tile && k==0 && abs(g)<0.00012 && above-below>0.6*(hi-lo)) {
+            return mid;
+        }
+#endif
         if (g > 0.0) {
             lo = mid;
             above = g;

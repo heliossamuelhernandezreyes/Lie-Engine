@@ -6,6 +6,7 @@ const Panels = preload("res://panels.gd")
 const Routes = preload("res://routes.gd")
 const METHODS := ["cube","photo","auto","surface","mesh","source"]
 const WALL_METHODS := ["wall","auto","photo","cube","surface","mesh"]
+var prefer_packed := true
 const WIDTHS := [640,960,1280]
 const NAMES := ["Ladrillo","Muro","Edificio","Distrito"]
 var world := World.new()
@@ -41,9 +42,9 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie23-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie23-last.json"))
-        if previous is Dictionary and previous.get("schema")=="lie2-lab/4" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local"]):
+    if FileAccess.file_exists("user://lie24-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie24-last.json"))
+        if previous is Dictionary and previous.get("schema")=="lie2-lab/5" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local","orders","measured"]):
             latest=previous
     ready_for_input = true
     ui.sync()
@@ -61,12 +62,14 @@ func begin_route() -> void:
         Routes.apply(world,Routes.pose(world.scenario,route,0,40,world.snapshot()),true)
 
 func methods() -> Array:
-    return WALL_METHODS if world.scenario==1 else METHODS
+    return WALL_METHODS if world.scenario>0 else METHODS
+
+func target_mask() -> int:
+    var selected := world.mask()
+    return selected if selected!=0 else (6 if world.scenario==0 else 7)
 
 func hint() -> String:
-    if route=="fixed":
-        return "Cámara fija en esta escena"
-    return "1 prisma y 200 cubos con la misma luz" if world.scenario==1 else "Lab 02, Foto y Auto con la misma luz"
+    return "Auto frente a %s  ·  misma luz" % Bench.TITLES[Bench.IDS[target_mask()]]
 
 func command(op: String, value=0) -> bool:
     if not ready_for_input:
@@ -84,7 +87,7 @@ func command(op: String, value=0) -> bool:
             var light:=world.light_angle
             if (value!=0 and route=="macro") or (value!=1 and route=="edge"):
                 route="close"
-            if value==1 and world.scenario!=1:
+            if value>0 and world.scenario==0 and prefer_packed and world.mode=="auto":
                 world.mode="wall"
             if not world.build(value):
                 return false
@@ -105,6 +108,17 @@ func command(op: String, value=0) -> bool:
         "mode":
             if value not in methods() or not world.set_method(value):
                 return false
+            if world.scenario!=0:
+                prefer_packed=value=="wall"
+            ui.progress.text=hint()
+        "toggle","variant":
+            if not value is int or (op=="toggle" and value not in [1,2,4]):
+                return false
+            if not world.set_variant((world.mask() ^ value) if op=="toggle" else value):
+                return false
+            if world.scenario!=0:
+                prefer_packed=world.mode=="wall"
+            ui.progress.text=hint()
         "resolution":
             if value not in WIDTHS:
                 return false
@@ -121,10 +135,10 @@ func command(op: String, value=0) -> bool:
             begin_route()
         "spin":
             spinning = not spinning
-        "compare","all":
+        "compare","all","matrix":
             if op=="all" and route in ["fixed","macro","edge"]:
                 return false
-            run_series(op=="all")
+            run_series(op=="all",40,12,op=="matrix")
         "results":
             if latest.is_empty():
                 return false
@@ -212,8 +226,8 @@ func pan(motion: Vector2) -> void:
     world.focus += (base.y*motion.y-base.x*motion.x)*units
     world.update_view()
 
-func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
-    if busy or events<2 or warm<2 or (all_scenes and route in ["fixed","macro","edge"]):
+func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=false) -> void:
+    if busy or (all_scenes and matrix) or events<2 or warm<2 or (all_scenes and route in ["fixed","macro","edge"]):
         return
     busy=true
     cancel=false
@@ -223,6 +237,9 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     spinning=false
     var output := Bench.report(view,world.bank.manifest,events,warm)
     output.route=route
+    output.plan="matrix" if matrix else ("all" if all_scenes else "pair")
+    output.target=0 if matrix else (7 if all_scenes else target_mask())
+    output.relief=world.bank.relief
     output.photo_bank=world.bank.photographic.sha256
     output.photo_resolution=world.bank.photographic.resolution
     output.wall_layout={"sha256":world.layout_hash,"cells":[20,10],"bytes":3200,"pitch_m":[World.DX,World.DY],"reference":"auto"}
@@ -243,15 +260,15 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
         var path := []
         for i in range(-warm,events):
             path.append(Routes.pose(scene,route,i,events,base))
-        var order:=Bench.order_for(scene)
+        var order:=Bench.order_for(scene,output.target,matrix)
         output.orders.append(order)
         for block in order.size():
-            if cancel or not world.set_method(order[block]):
+            if cancel or not world.set_variant(Bench.IDS.find(order[block])):
                 cancel=true
                 break
             Routes.apply(world,path[0],true)
             ui.sync()
-            ui.progress.text = "%s   ·   %s   ·   %d / %d" % [NAMES[scene],Bench.title(scene,world.mode),block+1,order.size()]
+            ui.progress.text = "%s   ·   %s   ·   %d / %d" % [NAMES[scene],Bench.title(scene,order[block]),block+1,order.size()]
             for i in warm:
                 Routes.apply(world,path[i])
                 await RenderingServer.frame_post_draw
@@ -260,7 +277,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
             if cancel:
                 break
             Routes.apply(world,path[warm])
-            var row := {"scenario":scene,"mode":world.mode,"block":block+1,"start":world.snapshot(),
+            var row := {"scenario":scene,"mode":order[block],"block":block+1,"start":world.snapshot(),
                 "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[],
                 "camera":[],"visible_primitives":[],"shadow_primitives":[],"visible_calls":[],"shadow_calls":[]}
             row.memory_before = Bench.memory()
@@ -298,7 +315,7 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12) -> void:
     output.complete=not cancel
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie23-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie24-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()

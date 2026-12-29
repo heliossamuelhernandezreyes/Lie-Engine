@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 04 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 05 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -12,15 +12,15 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import lie_runtime_android_build as android
 
-PACKAGE = 'org.lieengine.radial.lab04'
-VERSION = '2.3.0-lab.4'
-CODE = 20304
+PACKAGE = 'org.lieengine.radial.lab05'
+VERSION = '2.4.0-lab.5'
+CODE = 20405
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.3')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.4')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
-    text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,ATTRIBUTION.txt"', text, flags=re.M)
+    text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,relief/*.bin,relief/meta.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')
 
 
@@ -53,6 +53,12 @@ def verify(stage, sdk, output):
         for name, sha in photo['sha256'].items():
             if hashlib.sha256(apk.read('assets/photo/' + name)).hexdigest() != sha:
                 raise ValueError('Corrupt photo layer ' + name)
+        bounds = json.loads(apk.read('assets/relief/meta.json'))
+        raw = apk.read('assets/relief/limits.bin')
+        if (bounds != json.loads((stage/'relief/meta.json').read_bytes()) or len(raw) != 49152
+                or bounds['radial'] != [photo['sha256'][f'radial-{i}.bin'] for i in range(6)]
+                or hashlib.sha256(raw).hexdigest() != bounds['sha256']):
+            raise ValueError('Wrong relief map')
         if apk.read('assets/ATTRIBUTION.txt') != (stage/'ATTRIBUTION.txt').read_bytes():
             raise ValueError('Wrong attribution')
         if any(name.startswith(('assets/smoke.gd','assets/check.gd','assets/test_')) for name in apk.namelist()):

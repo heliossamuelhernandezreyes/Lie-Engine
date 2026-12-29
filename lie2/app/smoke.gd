@@ -208,6 +208,42 @@ func check_wall() -> void:
     lab.ui.dialog.hide()
     check(lab.command("scene",0) and lab.command("resolution",1280),"restore brick")
 
+func check_lab05() -> void:
+    var w:=lab.world
+    report.packed=[]
+    check(lab.command("resolution",640),"Lab 05 viewport")
+    for scene in [2,3]:
+        check(lab.command("scene",scene) and lab.command("light",59),"building scene")
+        for path in ["overview","close"]:
+            check(lab.command("route",path) and lab.command("variant",0),"base view")
+            w.stage_floor.visible=false
+            var stem:="lab05-%d-%s-"%[scene,path]
+            var base:=await capture(stem+"auto")
+            for bits in [1,5,7]:
+                check(lab.command("variant",bits),"packed option")
+                w.stage_floor.visible=false
+                var test:=await capture(stem+str(bits))
+                var sample:=compare(base,test)
+                sample["label"]=stem+str(bits)
+                sample["visible"]=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+                sample["shadow"]=lab.view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+                print("LAB05 ",JSON.stringify(sample))
+                report.packed.append(sample)
+                check(sample.coverage>5000 and sample.iou>0.97 and sample.mae_rgb<(0.09 if bits==7 else 0.04),"packed match "+sample.label)
+                check(sample.visible>0 and sample.visible<=w.triangles,"prism visible counter")
+                check(sample.shadow>w.triangles if bits==7 else sample.shadow<=w.triangles,"shadow proxy counter")
+    check(lab.command("scene",2) and lab.command("route","overview"),"matrix controls")
+    var saved:=w.snapshot()
+    await lab.run_series(false,3,2,true)
+    check(w.snapshot()==saved and lab.latest.blocks.size()==16,"matrix restore")
+    for block in lab.latest.blocks:
+        check(block.camera==lab.latest.blocks[0].camera,"matrix camera")
+    lab.ui.write_result(destination.path_join("matrix.json"))
+    await wait_frames()
+    root.get_texture().get_image().save_png(destination.path_join("matrix.png"))
+    lab.ui.dialog.hide()
+    check(lab.command("scene",0) and lab.command("resolution",1280) and lab.command("mode","auto"),"restore brick view")
+
 func run() -> void:
     if destination.is_empty() or RenderingServer.get_rendering_device()==null:
         printerr("Expected LIE2_EVIDENCE and a native Vulkan rendering device")
@@ -228,6 +264,7 @@ func run() -> void:
     root.get_texture().get_image().save_png(destination.path_join("interface.png"))
     var w := lab.world
     await check_wall()
+    await check_lab05()
     check(lab.command("route","macro") and not lab.command("all"),"macro")
     check(lab.command("light",-54),"raking light")
     for method in ["source","cube","photo","auto"]:
@@ -317,14 +354,14 @@ func run() -> void:
     check(lab.command("route","overview") and lab.command("resolution",640),"overview")
     var saved := w.snapshot()
     await lab.run_series(true,6,3)
-    check(lab.latest.complete and lab.latest.blocks.size()==22,"finished trial")
+    check(lab.latest.complete and lab.latest.blocks.size()==16,"finished trial")
     check(lab.latest.screen_hz==null or is_finite(lab.latest.screen_hz),"finite refresh metadata")
     check(w.snapshot()==saved,"camera, light and method restored")
     for row in lab.latest.blocks:
-        var first: Dictionary = lab.latest.blocks[[0,6,10,16][row.scenario]]
+        var first: Dictionary = lab.latest.blocks[[0,4,8,12][row.scenario]]
         check(row.camera==first.camera and row.start.light==35,"matched trajectories")
         check(row.visible_primitives.max()>0 and row.visible_calls.max()>0,"visible counters")
-        var budget: int = 12 if row.mode=="wall" else 12*row.start.pieces
+        var budget: int = 12*row.start.groups if row.start.mode=="wall" else 12*row.start.pieces
         check(row.logical_triangles.min()==budget and row.logical_triangles.max()==budget,"constant budget")
         check(row.frame_ms.size()==6 and row.memory_after.has("rd_total"),"timings and memory")
     var stats := Demo.Bench.stats([1,3,null,0,7,9])
@@ -377,7 +414,7 @@ func run() -> void:
     check(lab.command("resolution",640) and lab.command("reset"),"restore test resolution")
     var close_start:=w.snapshot()
     await lab.run_series(false,4,2)
-    check(lab.latest.complete and lab.latest.route=="close" and lab.latest.blocks.size()==6,"near trial")
+    check(lab.latest.complete and lab.latest.route=="close" and lab.latest.blocks.size()==4,"near trial")
     check(w.snapshot()==close_start,"restore close view")
     lab.ui.write_result(destination.path_join("close.json"))
     lab.ui.dialog.hide()

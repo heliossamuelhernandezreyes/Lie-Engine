@@ -1,9 +1,11 @@
 // A single back face covers the entire wall. Work in metres about the
-// centre. This grid encodes the 20 x 10 running bond of Lab 03.
+// centre. Empty slots (zero tint) are true windows or doors.
 // Each cell contains at most one entire, non-overlapping scanned brick.
 uniform highp sampler2D cells : filter_nearest, repeat_disable;
 uniform highp vec3 wall_extent;
 uniform highp vec2 spacing;
+uniform highp vec2 grid;
+uniform highp float shift_x;
 
 // One unit of t advances one half brick on the dominant normalized axis.
 // This lets both renderers use the same radial steps and refinement.
@@ -17,23 +19,21 @@ bool visit_wall(vec3 exit_pos, vec3 direction, float max_span, float projection_
     vec3 entry = exit_pos - span*direction;
     vec2 edge = 0.5*sense.xy*spacing;
     float t = 0.0;
-    // Each of <=10 visited rows costs one visit plus the crossings
-    // of its column boundaries. Sum of horizontal travel <=20.5 cells.
-    // Allow an extra crossing per row for the fractional starting point.
-    for (int i=0; i<42; i++) {
+    // <=2*rows + columns + 2 crossings for either 20x10 or 10x28.
+    for (int i=0; i<70; i++) {
         vec2 pos = (entry.xy + t*direction.xy)/spacing;
         // Bias only the lookup onto the forward side of a boundary.
         vec2 lookup = pos + sense.xy*0.00004;
-        float row = floor(lookup.y + 5.0);
-        if (row < 0.0 || row >= 10.0) { break; }
-        float stagger = mod(row,2.0)*0.5-0.25;
-        float column = floor(lookup.x+10.0-stagger);
-        vec3 center = vec3(vec2(column-9.5+stagger,row-4.5)*spacing,0.0);
+        float row = floor(lookup.y + 0.5*grid.y);
+        if (row < 0.0 || row >= grid.y) { break; }
+        float stagger = (mod(row,2.0)*2.0-1.0)*shift_x;
+        float column = floor(lookup.x+0.5*grid.x-stagger);
+        vec3 center = vec3((vec2(column+stagger,row)+vec2(0.5)-0.5*grid)*spacing,0.0);
         vec2 crossing = (center.xy + edge - entry.xy)*sense.xy*inv_speed.xy;
         if (abs(direction.x)<1e-9) { crossing.x=1e8; }
         if (abs(direction.y)<1e-9) { crossing.y=1e8; }
         float next_cell = min(crossing.x,crossing.y);
-        if (column >= 0.0 && column < 20.0) {
+        if (column >= 0.0 && column < grid.x) {
             // Clip to the brick box. Both joints and staggered ends are open.
             vec3 relative = entry-center;
             vec3 a = (-half_extent-relative)*sense*inv_speed;
@@ -46,6 +46,11 @@ bool visit_wall(vec3 exit_pos, vec3 direction, float max_span, float projection_
             bool outside = any(greaterThan(mix(vec3(0.0),abs(relative),parallel),half_extent));
             if (!outside && end_t>begin_t) {
                 vec4 code = texelFetch(cells,ivec2(int(column),int(row)),0);
+                if (code.r <= 0.0) {
+                    if (next_cell>=span) { break; }
+                    t = next_cell;
+                    continue;
+                }
                 float sx = 1.0-2.0*mod(code.a,2.0);
                 float sy = 1.0-2.0*floor(code.a*0.5);
                 vec3 axes = vec3(sx,sy,sx*sy);

@@ -1,0 +1,97 @@
+{
+  "scope": "Vulkan compute, real radial and bounds banks, isolated wall sides with CPU-prepared mips. Tests traversal, hit mask and ray distance only. Not Godot raster or mobile timing. Error in mm [p50,p95,p99,max]. -1 wall, 0 door, 1 window, 2 rear.",
+  "samples": [
+    {
+      "side": -1,
+      "rays": 131072,
+      "full_hits": 124529,
+      "iou_full_vs_brute": 1.0,
+      "iou_selective_vs_full": 1.0,
+      "rays_using_bounds": 25486,
+      "full_vs_brute_mm": [
+        7.450580596923828e-06,
+        0.0002384185791015625,
+        0.000476837158203125,
+        0.0059604644775390625
+      ],
+      "selective_vs_full_mm": [
+        0.0,
+        0.0152587890625,
+        0.0286102294921875,
+        1.1494159698486328
+      ],
+      "mismatched_style": 0,
+      "full_radius_samples": 1587116,
+      "selective_radius_samples": 1497457
+    },
+    {
+      "side": 0,
+      "rays": 131072,
+      "full_hits": 110870,
+      "iou_full_vs_brute": 1.0,
+      "iou_selective_vs_full": 1.0,
+      "rays_using_bounds": 21610,
+      "full_vs_brute_mm": [
+        7.450580596923828e-06,
+        0.0002384185791015625,
+        0.0002384185791015625,
+        0.006556510925292969
+      ],
+      "selective_vs_full_mm": [
+        0.0,
+        0.016435980796813965,
+        0.029802322387695312,
+        0.5325078964233398
+      ],
+      "mismatched_style": 0,
+      "full_radius_samples": 1317920,
+      "selective_radius_samples": 1239438
+    },
+    {
+      "side": 1,
+      "rays": 131072,
+      "full_hits": 120101,
+      "iou_full_vs_brute": 1.0,
+      "iou_selective_vs_full": 1.0,
+      "rays_using_bounds": 23544,
+      "full_vs_brute_mm": [
+        7.450580596923828e-06,
+        0.0002384185791015625,
+        0.0002384185791015625,
+        0.0025476329028606415
+      ],
+      "selective_vs_full_mm": [
+        0.0,
+        0.015780329704284668,
+        0.029355287551879883,
+        0.8500814437866211
+      ],
+      "mismatched_style": 0,
+      "full_radius_samples": 1456502,
+      "selective_radius_samples": 1372556
+    },
+    {
+      "side": 2,
+      "rays": 131072,
+      "full_hits": 123903,
+      "iou_full_vs_brute": 1.0,
+      "iou_selective_vs_full": 1.0,
+      "rays_using_bounds": 24092,
+      "full_vs_brute_mm": [
+        7.450580596923828e-06,
+        0.0002384185791015625,
+        0.0002384185791015625,
+        0.00286102294921875
+      ],
+      "selective_vs_full_mm": [
+        0.0,
+        0.015735626220703125,
+        0.029087066650390625,
+        0.8434057235717773
+      ],
+      "mismatched_style": 0,
+      "full_radius_samples": 1507405,
+      "selective_radius_samples": 1421853
+    }
+  ]
+}

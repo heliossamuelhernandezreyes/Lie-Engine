@@ -1,10 +1,11 @@
-"""Validate a Lab 01 through Lab 04 report against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01 through Lab 05 report against the mirrored design and recompute its statistics."""
 import argparse
 import json
 import math
 from pathlib import Path
 import statistics
 
+VARIANTS = ["auto","wall","auto_s","wall_s","auto_r","wall_r","auto_sr","wall_sr"]
 ORDER = ['surface', 'mesh', 'mesh', 'surface']
 COUNTS = [1, 200, 1000, 10000]
 TIMINGS = {'frame': 'frame_ms', 'gpu': 'viewport_gpu_ms', 'cpu': 'viewport_cpu_ms'}
@@ -34,9 +35,10 @@ def validate_path(row, group, n, fixed):
 
 
 def analyze(r, manifest=None, photos=None):
-    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4'] and r['complete'] is True, 'Incomplete or unknown trial')
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5'] and r['complete'] is True, 'Incomplete or unknown trial')
     cube = r['schema']!='lie2-lab/1'
-    wall = r['schema']=='lie2-lab/4'
+    v5 = r['schema']=='lie2-lab/5'
+    wall = v5 or r['schema']=='lie2-lab/4'
     photo = wall or r['schema']=='lie2-lab/3'
     order = ['cube',*ORDER,'cube'] if cube else ORDER
     if photo:
@@ -53,6 +55,23 @@ def analyze(r, manifest=None, photos=None):
     check(len(r['summary']) in [1,4] and blocks, 'Missing or extra scenes')
     scenes = list(range(4)) if len(r['summary'])==4 else [blocks[0]['scenario']]
     orders = [['wall','auto','auto','wall'] if wall and i==1 else order for i in scenes]
+    if v5:
+        check(r['plan'] in ('matrix','all','pair') and (r['plan']=='all')==(len(scenes)==4), 'Bad plan')
+        check(r['target']==0 if r['plan']=='matrix' else type(r['target']) is int and 1<=r['target']<=7, 'Bad target')
+        check(r['plan']!='all' or r['target']==7,'Wrong all-scenes preset')
+        limits = r['relief']
+        check(limits['schema']=='lie2.limits.v1' and limits['format']=='RG8' and limits['bytes']==49152
+              and limits['resolution']==64 and limits['padding']==48 and len(limits['sha256'])==64
+              and limits['radial']==[r['photo_bank'][f'radial-{n}.bin'] for n in range(6)], 'Wrong limits map')
+        orders = []
+        for scene in scenes:
+            if r['plan']=='matrix':
+                masks = [0,2,6,4] if scene==0 else [0,1,3,2,6,7,5,4]
+            else:
+                check(scene!=0 or r['plan']=='all' or not r['target']&1, 'Cannot pack a single brick')
+                masks = [0, r['target'] if scene else r['target'] & 6]
+            order = [VARIANTS[v] for v in masks]
+            orders.append(order+order[::-1])
     if wall:
         layout = r['wall_layout']
         check(layout['cells']==[20,10] and layout['bytes']==3200 and layout['reference']=='auto'
@@ -87,7 +106,18 @@ def analyze(r, manifest=None, photos=None):
             expected_start = dict(pose,mode=order[j])
             tri = row['logical_triangles']
             check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
-            if order[j]=='cube' or photo:
+            if v5:
+                mask = VARIANTS.index(order[j])
+                packed, simple = mask & 1, mask & 2
+                loose = [1,8,16,160][scene]
+                groups = [0,1,4,40][scene] if packed else loose
+                budget = 12*(groups if packed else COUNTS[scene])
+                check(tri==[budget]*n, 'Incorrect visible budget')
+                check(len(pose['layout_sha256'])==64 and (scene!=1 or pose['layout_sha256']==layout['sha256']), 'Incorrect layout hash')
+                expected_start.update(mode='wall' if packed else 'auto', mask=mask, levels=[], groups=groups,
+                                      logical_triangles=budget, shadow_groups=loose if simple else groups,
+                                      shadow_triangles=12*COUNTS[scene] if simple else budget)
+            elif order[j]=='cube' or photo:
                 budget = 12 if order[j]=='wall' else 12*COUNTS[scene]
                 if wall and scene==1:
                     expected_start['groups'] = 1 if order[j]=='wall' else 8

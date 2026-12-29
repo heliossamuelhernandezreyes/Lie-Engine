@@ -70,7 +70,7 @@ func run() -> void:
                 var cameras:=[]
                 var previous:=[]
                 var modes := ["cube","photo","auto","surface","mesh"]
-                if scene==1:
+                if scene>0:
                     modes.append("wall")
                 for mode in modes:
                     verify(lab.command("mode",mode) and w.light_angle==74,"lighting")
@@ -89,12 +89,55 @@ func run() -> void:
                     if mode in w.Bank.PROXIES:
                         verify(counts.min()==12*w.COUNTS[scene] and counts.min()==counts.max(),"proxy budget")
                     if mode=="wall":
-                        verify(counts.min()==12 and counts.max()==12,"single prism")
+                        verify(counts.min()==[0,12,48,480][scene] and counts.max()==counts.min(),"packed budget")
                     if mode=="mesh":
                         verify(counts==previous,"same baseline LOD budget")
                     previous=counts
                     if route=="close" and scene==3:
                         print("DISTRICT ",width," ",mode," ",counts.min()," ",counts.max())
+    for scene in 4:
+        verify(lab.command("scene",scene),"select matrix scene")
+        var variants:=Demo.Bench.order_for(scene,0,true)
+        verify(variants.size()==(8 if scene==0 else 16),"matrix length")
+        verify(not lab.command("variant",8) and not lab.command("toggle",5),"reject invalid switches")
+        if not scene:
+            verify(not lab.command("toggle",1),"no pack for a single piece")
+        var original:=w.snapshot()
+        var layout: Dictionary=w.layouts[scene]
+        var occupied:=0
+        var holes:=0
+        for side in layout.panels.size():
+            var tile: Image=layout.panels[side].cells
+            for x in tile.get_width():
+                for y in tile.get_height():
+                    var opening: bool = scene>1 and x>=3 and x<7 and ((side%4==0 and y<18) or (side%2==1 and y>=10 and y<16))
+                    var style:=tile.get_pixel(x,y)
+                    verify((style.r==0)==opening,"empty cells in apertures only")
+                    holes+=int(opening)
+                    occupied+=int(style.r>0)
+        verify(holes==[0,0,120,1200][scene] and occupied==[0,200,1000,10000][scene],"wall contents")
+        print("LAB05 ",scene,"  pieces ",occupied,"  open slots ",holes,"  SHA ",layout.sha256)
+        for id in variants:
+            var k:=Demo.Bench.IDS.find(id)
+            verify(lab.command("variant",k) and w.mask()==k,"select variant")
+            var state:=w.snapshot()
+            verify(state.layout_sha256==original.layout_sha256 and state.focus==original.focus and state.light==original.light,"scene locked")
+            verify(state.groups==([0,1,4,40][scene] if k&1 else [1,8,16,160][scene]),"group count")
+            verify(state.logical_triangles==12*(state.groups if k&1 else state.pieces),"geometry")
+            verify(w.casters.size()==([1,8,16,160][scene] if k&2 else 0),"shadow groups")
+            var shadow_count:=0
+            for node in w.casters:
+                verify(node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,"only shadows")
+                shadow_count+=node.multimesh.instance_count
+            verify(shadow_count==(state.pieces if k&2 else 0),"no missing or extra casters")
+            for group in w.groups:
+                verify((group.node.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)==bool(k&2),"visible pass shadow state")
+                if k&1:
+                    verify(group.node.mesh.surface_get_material(0).get_shader_parameter("selective")==bool(k&4),"packed relief")
+            verify(w.bank.materials.auto.get_shader_parameter("selective")==bool(k&4),"loose relief")
+            verify(w.get_child_count()==4+state.groups+w.casters.size(),"no stale renderers")
+        w.restore(original)
+        verify(w.snapshot()==original,"restore all flags")
     print("ROUTES ",samples," measured poses, failures ",errors)
     lab.queue_free()
     await process_frame

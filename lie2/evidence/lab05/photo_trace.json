@@ -1,0 +1,109 @@
+{
+  "scope": "CPU only, clamped face borders, axial depth, 224x224",
+  "rows": [
+    {
+      "fine": true,
+      "yaw": 0,
+      "pitch": 0,
+      "distance": 0.34,
+      "iou": 0.9983303365014128,
+      "depth_p95_mm": 0.11218515043768243,
+      "depth_p99_mm": 0.19876509101620754,
+      "missing": 13,
+      "excess": 0,
+      "rejected_box_pixels": 2271,
+      "avg_field_reads": 9.901035444046197
+    },
+    {
+      "fine": true,
+      "yaw": 38,
+      "pitch": 17,
+      "distance": 0.36,
+      "iou": 0.9974449446404672,
+      "depth_p95_mm": 0.17729145487467007,
+      "depth_p99_mm": 0.426566052153004,
+      "missing": 19,
+      "excess": 2,
+      "rejected_box_pixels": 2334,
+      "avg_field_reads": 10.282418834250997
+    },
+    {
+      "fine": true,
+      "yaw": 84,
+      "pitch": -7,
+      "distance": 0.31,
+      "iou": 0.9961911782774296,
+      "depth_p95_mm": 0.1718779740348501,
+      "depth_p99_mm": 3.578586445349268,
+      "missing": 30,
+      "excess": 1,
+      "rejected_box_pixels": 1678,
+      "avg_field_reads": 9.78777970777562
+    },
+    {
+      "fine": true,
+      "yaw": 148,
+      "pitch": -28,
+      "distance": 0.37,
+      "iou": 0.9984215510891298,
+      "depth_p95_mm": 0.22817647422217754,
+      "depth_p99_mm": 1.1920591402671694,
+      "missing": 13,
+      "excess": 2,
+      "rejected_box_pixels": 1836,
+      "avg_field_reads": 10.948084054388133
+    },
+    {
+      "fine": true,
+      "yaw": 210,
+      "pitch": 52,
+      "distance": 0.37,
+      "iou": 0.9989183342347214,
+      "depth_p95_mm": 0.09546113512933492,
+      "depth_p99_mm": 0.35437181573704335,
+      "missing": 10,
+      "excess": 2,
+      "rejected_box_pixels": 1659,
+      "avg_field_reads": 11.269088911559287
+    },
+    {
+      "fine": true,
+      "yaw": 300,
+      "pitch": -47,
+      "distance": 0.4,
+      "iou": 0.9986061098850041,
+      "depth_p95_mm": 0.30558898696836356,
+      "depth_p99_mm": 1.2010741300221224,
+      "missing": 10,
+      "excess": 2,
+      "rejected_box_pixels": 1741,
+      "avg_field_reads": 12.809381044487427
+    },
+    {
+      "fine": true,
+      "yaw": 19,
+      "pitch": 78,
+      "distance": 0.35,
+      "iou": 0.9986709405050426,
+      "depth_p95_mm": 0.0791454144407704,
+      "depth_p99_mm": 0.38760985670976134,
+      "missing": 15,
+      "excess": 2,
+      "rejected_box_pixels": 1460,
+      "avg_field_reads": 11.763697667884237
+    },
+    {
+      "fine": true,
+      "yaw": -21,
+      "pitch": 9,
+      "distance": 0.156,
+      "iou": 0.9980938854836299,
+      "depth_p95_mm": 0.12984328354437302,
+      "depth_p99_mm": 0.18526703785328225,
+      "missing": 47,
+      "excess": 4,
+      "rejected_box_pixels": 6322,
+      "avg_field_reads": 8.495443674124308
+    }
+  ]
+}
