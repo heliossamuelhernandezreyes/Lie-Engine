@@ -249,11 +249,12 @@ def analyze_archive(path, manifest=None, photos=None):
             check(name==f"{i+1:02d}-{r['route']}-{w}x{h}.json", 'Report name mismatch')
             check(all(rec[key]==r[key] for key in ('plan','route','size','measured')) and r['version']==meta['version'], 'Report metadata mismatch')
             result = analyze(r, manifest, photos)
+            shortened = r['test_duration'] if r['plan']=='endurance' else (r['measured'],r['warmup'])!=(40,12)
+            check(meta['test_duration'] is shortened, 'Invalid trial duration flag')
             if auto:
                 check((r['route'],r['size'])==plan[i] and r['plan']=='pair' and r['target']==11
                       and r['summary'][0]['count']==10000 and not r['display']['automatic']
                       and r['blocks'][0]['start']['light']==59, 'Incorrect automatic trial')
-                check(meta['test_duration'] is ((r['measured'],r['warmup'])!=(40,12)), 'Invalid trial duration flag')
                 identity = [r[k] for k in ('schema','model','system','gpu','engine','bank','photo_bank','relief','measured','warmup')]
                 if reference is None:
                     reference = identity

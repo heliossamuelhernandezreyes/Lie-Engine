@@ -65,7 +65,19 @@ func run() -> void:
     await wait_for(3)
     if visual:
         root.get_texture().get_image().save_png(folder.path_join("archivo.png"))
+    check(lab.ui.folder_button.size.y>=48,"save touch height")
     lab.ui.zip_dialog.hide()
+    # Exercise only the dialog layout for a published file on a desktop.
+    lab.archive.uri="content://test/layout-only"
+    lab.archive.public_name=lab.archive.name
+    lab.ui.present_zip()
+    await wait_for(3)
+    check(lab.ui.share_button.visible and lab.ui.share_button.size.y>=48,"share touch height")
+    check(lab.ui.zip_dialog.dialog_text.contains("Guardado en Descargas"),"published layout")
+    if visual:
+        root.get_texture().get_image().save_png(folder.path_join("compartir-layout.png"))
+    lab.ui.zip_dialog.hide()
+    lab.archive=first.duplicate(true)
     lab.command("spin")
     lab.command("fit")
     var state:=lab.world.snapshot()

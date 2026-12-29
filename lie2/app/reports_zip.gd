@@ -69,7 +69,8 @@ static func create(reports:Array,automatic:bool,steps:int=STEPS,warm:int=WARMUP)
         lines.append("Distrito · 10 000 piezas · luz 59° · cuatro recorridos")
         lines.append("Cada recorrido alterna Auto, P + S y LOD píxel en ida y vuelta.")
     else:
-        meta.test_duration=reports[0].get("test_duration",false)
+        var single:Dictionary=reports[0]
+        meta.test_duration=single.test_duration if single.plan=="endurance" else (single.measured!=STEPS or single.warmup!=WARMUP)
     if meta.test_duration:
         lines.append("Ensayo abreviado de validación.")
     for i in reports.size():

@@ -79,6 +79,17 @@ func paint(btn: Button, accent: Color) -> void:
     for state in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color"]:
         btn.add_theme_color_override(state,ink)
 
+# AcceptDialog reapplies its theme to the button row as it opens.
+# Keep padding in the style, so the active touch area survives relayout.
+func paint_dialog(btn:Button,accent:Color) -> void:
+    paint(btn,accent)
+    for state in ["normal","hover","pressed"]:
+        var box:=btn.get_theme_stylebox(state)
+        box.content_margin_top=14
+        box.content_margin_bottom=14
+        box.content_margin_left=18
+        box.content_margin_right=18
+
 func setup(controller, frame: TextureRect) -> void:
     lab=controller
     set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -187,7 +198,7 @@ func setup(controller, frame: TextureRect) -> void:
     var short := dialog.add_button("Copiar resumen",true,"summary")
     for btn in [dialog.get_ok_button(),save,copy,short]:
         btn.custom_minimum_size=Vector2(140,46)
-        paint(btn,MINT if btn==copy else CHIP)
+        paint_dialog(btn,MINT if btn==copy else CHIP)
     dialog.custom_action.connect(on_result)
     dialog.get_label().add_theme_font_size_override("font_size",16)
     dialog.get_label().add_theme_color_override("font_color",WHITE)
@@ -208,7 +219,7 @@ func setup(controller, frame: TextureRect) -> void:
     share_button=zip_dialog.add_button("Compartir ZIP",true,"share")
     for btn in [zip_dialog.get_ok_button(),folder_button,share_button]:
         btn.custom_minimum_size=Vector2(152,50)
-        paint(btn,MINT if btn==share_button else CHIP)
+        paint_dialog(btn,MINT if btn==share_button else CHIP)
     zip_dialog.get_label().add_theme_font_size_override("font_size",18)
     zip_dialog.get_label().add_theme_color_override("font_color",WHITE)
     zip_dialog.add_theme_stylebox_override("panel",backdrop)
@@ -348,7 +359,7 @@ func present_zip(message:String="") -> void:
     lines.append("Incluye modelo, GPU y mediciones de la prueba.")
     zip_dialog.dialog_text="\n".join(lines)
     share_button.visible=published
-    paint(folder_button,CHIP if published else MINT)
+    paint_dialog(folder_button,CHIP if published else MINT)
     zip_dialog.popup_centered(Vector2i(590,315))
 
 func zip_action(id:StringName) -> void:
