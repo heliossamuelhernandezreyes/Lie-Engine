@@ -15,7 +15,7 @@ jobs:
       - name: Compile the Android bridge
         run: |
           set -eo pipefail
-          test -e "$ANDROID_HOME/platforms/android-35/android.jar" && test -e "$ANDROID_HOME/build-tools/36.0.0/d8" || sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
+          test -e "$ANDROID_HOME/platforms/android-35/android.jar" && test -e "$ANDROID_HOME/build-tools/36.0.0/d8" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;36.0.0'
           python3 lie2/android/bridge.py "$ANDROID_HOME" /tmp/lie-zip/bridge
       - name: Save the compiled adapter
         uses: actions/upload-artifact@v4
@@ -45,7 +45,7 @@ jobs:
         run: |
           set -eo pipefail
           cd /tmp/lie-zip
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "$image" 'emulator' 'platform-tools' >/dev/null
           echo no | avdmanager create avd --name lieprobe --package "$image" --device pixel_6 --force
