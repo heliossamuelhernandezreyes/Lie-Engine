@@ -21,6 +21,8 @@ run/main_scene="res://main.tscn"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+limits/opengl/max_lights_per_object=2
+limits/opengl/max_renderable_lights=8
 ''')
 (stage/'main.tscn').write_text('''[gd_scene load_steps=2 format=3]
 [ext_resource type="Script" path="res://probe.gd" id="1"]

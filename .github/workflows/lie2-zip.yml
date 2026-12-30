@@ -79,11 +79,14 @@ jobs:
           adb shell run-as org.lieengine.zipprobe cat files/stage.txt >stage.log || true
           cat stage.log >>android.log
           adb shell ls -la /sdcard/Download/
-          adb shell dumpsys activity activities | grep -e 'ResumedActivity' -e 'mResumedActivity' -e 'ChooserActivity' | head -8 || true
+          adb shell dumpsys activity activities > activities.log
+          cat activities.log | grep -e 'ResumedActivity' -e 'mResumedActivity' -e 'ChooserActivity' | head -8 || true
           grep -Ei 'LIE_|godot|zipprobe|FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|LieDownloads' android.log | tail -100 || true
           adb logcat -d -b crash | tail -25 || true
           grep -q LIE_PROBE_OK android.log
           grep -qi 'LIE_SHARE_CHOOSER true' android.log
+          if grep -q 'SCRIPT ERROR' android.log; then exit 1; fi
+          grep -qE 'ResumedActivity.*ChooserActivity' activities.log
           adb pull /sdcard/Download/LIE-Android-Probe.zip check.zip
           python3 -c 'import zipfile; z=zipfile.ZipFile("check.zip"); assert z.testzip() is None and z.read("RESUMEN.txt").decode()=="Prueba Android · Lie Engine"'
           test ! -e /tmp/lie-zip/LIE-empty.zip

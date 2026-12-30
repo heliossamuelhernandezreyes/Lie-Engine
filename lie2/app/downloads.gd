@@ -24,7 +24,11 @@ func publish(path:String,name:String) -> Dictionary:
     return {}
 
 func share(path:String,uri:String) -> bool:
-    return connect_android() and bridge.share(activity,uri,ProjectSettings.globalize_path(path))==true
+    if not connect_android():
+        return false
+    # JavaClassWrapper can expose the JNI boolean as an integer on Android.
+    var opened=bridge.share(activity,uri,ProjectSettings.globalize_path(path))
+    return (opened is bool and opened) or (opened is int and opened!=0)
 
 func choose(path:String,name:String) -> bool:
     if pending or not connect_android():
