@@ -29,6 +29,9 @@ const RELIEF := 4
 const PIXELS := 11
 const PixelLOD = preload("res://pixel_lod.gd")
 const PIXEL_SHADER := preload("res://pixel_wall.gdshader")
+const ShadowSectors=preload("res://shadow_sectors.gd")
+var coverage:=ShadowSectors.new()
+var use_sectors:=false
 var pixel_lod := false
 var screen_height := 800
 var shadow_budget := 0
@@ -250,6 +253,8 @@ func build(index: int, reset_camera: bool=true) -> bool:
     if index < 0 or index >= COUNTS.size():
         return false
     scenario=index
+    if use_sectors or not key.shadow_enabled:
+        shadow_experiment("pixel")
     if not prepare(index):
         bank.fault="No se pudo verificar la distribución de ladrillos."
         return false
@@ -370,6 +375,19 @@ func set_method(value: String) -> bool:
     update_view(true)
     return bank.fault.is_empty()
 
+# Only the dedicated comparison changes these settings. Return to the
+# original state on exit, cancellation and any scene change.
+func shadow_experiment(method:String) -> void:
+    use_sectors=method=="sector" and pixel_lod and scenario==3
+    key.shadow_enabled=method!="off"
+    if use_sectors:
+        coverage.prepare(groups)
+    elif pixel_lod:
+        for i in groups.size():
+            casters[i].visible=true
+            casters[i].multimesh=groups[i].panel.proxies[groups[i].tier]
+    coverage.elapsed_us=0
+
 func update_lods(reset: bool) -> void:
     var h:=mini(screen_height,draw_height)
     var slope:=tan(deg_to_rad(camera.fov)*0.5)
@@ -391,6 +409,10 @@ func update_lods(reset: bool) -> void:
             group.tier=tier
         shadow_lods[tier]+=1
         shadow_budget+=12*panel.proxies[tier].instance_count
+    if use_sectors:
+        var start:=Time.get_ticks_usec()
+        coverage.apply(groups,casters,ShadowSectors.volume(camera,key))
+        coverage.elapsed_us=Time.get_ticks_usec()-start
 
 func update_view(reset: bool=false) -> void:
     pitch = clampf(pitch,-88.0 if scenario==0 else 1.0,88.0)
