@@ -2,13 +2,13 @@ extends RefCounted
 const Bench=preload("res://bench.gd")
 const ROOT:="user://lie-zip"
 const INDEX:="user://lie-zip/latest.cfg"
-const PLAN:=[[1280,"overview"],[1280,"close"],[640,"close"],[640,"overview"]]
-const MODES:=["auto","wall_s","pixel","pixel","wall_s","auto"]
+const PLAN:=[[1280,"overview"],[1280,"close"],[960,"close"],[960,"overview"],[640,"overview"],[640,"close"]]
+const MODES:=["pixel","sector","off","off","sector","pixel"]
 const STEPS:=40
 const WARMUP:=12
 
 static func matches(r:Dictionary,idx:int,count:int,warm:int) -> bool:
-    if not r.get("complete",false) or r.get("plan")!="pair" or r.target!=11 or idx<0 or idx>=PLAN.size():
+    if not r.get("complete",false) or r.get("plan")!="visibility" or r.get("schema")!="lie2-lab/7" or r.target!=11 or idx<0 or idx>=PLAN.size():
         return false
     var spec:Array=PLAN[idx]
     if r.route!=spec[1] or r.size!=[spec[0],spec[0]*5/8] or r.orders!=[MODES] or r.measured!=count or r.warmup!=warm:
@@ -19,7 +19,17 @@ static func matches(r:Dictionary,idx:int,count:int,warm:int) -> bool:
         var row:Dictionary=r.blocks[i]
         if row.scenario!=3 or row.mode!=MODES[i] or row.start.light!=59 or row.camera!=r.blocks[0].camera or row.camera.size()!=count or row.frame_ms.size()!=count:
             return false
-    return r.blocks[2].shadow_budget==r.blocks[3].shadow_budget and r.blocks[2].shadow_tiers==r.blocks[3].shadow_tiers
+        if row.casts_shadows!=(row.mode!="off") or row.sector_selection!=(row.mode=="sector"):
+            return false
+        if row.shadow_budget!=r.blocks[0].shadow_budget or row.shadow_tiers!=r.blocks[0].shadow_tiers:
+            return false
+        if row.candidate_triangles.size()!=count or row.active_walls.size()!=count or row.selector_us.size()!=count:
+            return false
+        for j in count:
+            var n:int=row.candidate_triangles[j]
+            if n<0 or n>row.shadow_budget[j] or (row.mode=="off" and n!=0) or (row.mode=="pixel" and n!=row.shadow_budget[j]):
+                return false
+    return r.blocks[1].candidate_triangles==r.blocks[4].candidate_triangles and r.blocks[1].active_walls==r.blocks[4].active_walls
 
 static func pack(files:Dictionary,path:String) -> bool:
     var zip:=ZIPPacker.new()
@@ -54,20 +64,20 @@ static func create(reports:Array,automatic:bool,steps:int=STEPS,warm:int=WARMUP)
     if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT))!=OK:
         return {}
     var stamp:=Time.get_datetime_string_from_system().replace("-","").replace(":","").replace("T","-")
-    var name:="LIE-07-%s-%s-%06d.zip" % ["Auto" if automatic else "Manual",stamp,Time.get_ticks_usec()%1000000]
+    var name:="LIE-08-%s-%s-%06d.zip" % ["Auto" if automatic else "Manual",stamp,Time.get_ticks_usec()%1000000]
     var path:=ROOT.path_join(name)
     var temp:=path+".tmp"
     if FileAccess.file_exists(path):
         return {}
     var files:={}
     var label:="Serie automática" if automatic else "Prueba individual"
-    var lines:=PackedStringArray(["Lie Engine 2.6 · Lab 07",label,""])
+    var lines:=PackedStringArray(["Lie Engine 2.7 · Lab 08",label,""])
     var meta:={"schema":"lie2-zip/1","kind":"auto" if automatic else "manual","reports":[],
         "complete":true,"test_duration":false,"version":reports[0].version}
     if automatic:
         meta.test_duration=steps!=STEPS or warm!=WARMUP
-        lines.append("Distrito · 10 000 piezas · luz 59° · cuatro recorridos")
-        lines.append("Cada recorrido alterna Auto, P + S y LOD píxel en ida y vuelta.")
+        lines.append("Distrito · 10 000 piezas · luz 59° · seis recorridos")
+        lines.append("LOD píxel, sectores y control sin sombras en ida y vuelta. El control cambia la imagen.")
     else:
         var single:Dictionary=reports[0]
         meta.test_duration=single.test_duration if single.plan=="endurance" else (single.measured!=STEPS or single.warmup!=WARMUP)
@@ -104,7 +114,7 @@ static func valid(data:Dictionary) -> bool:
     if not data.has_all(["name","path","kind","count","uri","public_name","sha256"]):
         return false
     var name:String=data.name
-    return name.begins_with("LIE-07-") and name.ends_with(".zip") and name.get_file()==name and data.path==ROOT.path_join(name) and FileAccess.file_exists(data.path) and FileAccess.get_sha256(data.path)==data.sha256
+    return name.begins_with("LIE-08-") and name.ends_with(".zip") and name.get_file()==name and data.path==ROOT.path_join(name) and FileAccess.file_exists(data.path) and FileAccess.get_sha256(data.path)==data.sha256
 
 static func recover() -> Dictionary:
     var cfg:=ConfigFile.new()

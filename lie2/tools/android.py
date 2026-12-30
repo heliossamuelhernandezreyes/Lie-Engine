@@ -1,4 +1,4 @@
-"""Export a freshly baked Lab 07 with the repository's Godot Android toolchain."""
+"""Export a freshly baked Lab 08 with the repository's Godot Android toolchain."""
 import argparse
 import hashlib
 import json
@@ -16,13 +16,13 @@ import lie_runtime_android_build as android
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'android'))
 import bridge
 
-PACKAGE = 'org.lieengine.radial.lab07'
-VERSION = '2.6.0-lab.7'
-CODE = 20607
+PACKAGE = 'org.lieengine.radial.lab08'
+VERSION = '2.7.0-lab.8'
+CODE = 20708
 
 
 def preset():
-    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.6')
+    text = android.PRESET.replace('org.lieengine.wallruntime', PACKAGE).replace('LIE Pared', 'Lie Engine 2.7')
     text = text.replace('version/code=1\n', f'version/code={CODE}\n').replace('0.1.0-runtime-lighting', VERSION)
     text = re.sub('^include_filter=.*$', 'include_filter="bank/*.bin,bank/capture.json,photo/*.bin,photo/photo.json,relief/*.bin,relief/meta.json,ATTRIBUTION.txt"', text, flags=re.M)
     return text.replace('test_*,*.log,*.apk', 'test_*,smoke.gd,*.log,*.apk')
@@ -67,7 +67,7 @@ def verify(stage, sdk, output):
             raise ValueError('Wrong attribution')
         if any(name.startswith(('assets/smoke.gd','assets/check.gd','assets/test_')) for name in apk.namelist()):
             raise ValueError('Test script in APK')
-        for script in ('downloads','reports_zip','lab','panels'):
+        for script in ('downloads','reports_zip','lab','panels','shadow_sectors','adaptive_raster'):
             if not apk.read('assets/'+script+'.gdc'):
                 raise ValueError('Missing script ' + script)
         if {name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('.so')} != {'arm64-v8a'}:

@@ -1,4 +1,4 @@
-"""Validate a Lab 01 through Lab 07 report or ZIP against the mirrored design and recompute its statistics."""
+"""Validate a Lab 01 through Lab 08 report or ZIP against the mirrored design and recompute its statistics."""
 import argparse
 import hashlib
 import zipfile
@@ -62,10 +62,34 @@ def endurance(r):
                 rows=blocks,note=r['scope'])
 
 
+VISIBILITY = ['pixel','sector','off','off','sector','pixel']
+
+
+def validate_selection(row, group, index, n):
+    mode=row['mode']
+    check(row['casts_shadows'] is (mode!='off') and row['sector_selection'] is (mode=='sector'), 'Wrong light or sector state')
+    for key in ['candidate_triangles','active_walls','selector_us']:
+        check(len(row[key])==n and all(type(v) is int and v>=0 for v in row[key]), 'Bad selector samples')
+    for before, after, active in zip(row['shadow_budget'],row['candidate_triangles'],row['active_walls']):
+        check(after<=before and after%12==0 and active<=40 and (active==0)==(after==0), 'Invalid shadow reduction')
+        if mode=='pixel':
+            check(after==before and active==40, 'Reference lost coverage')
+        if mode=='off':
+            check(after==active==0, 'Control submitted shadows')
+    if mode!='sector':
+        check(not any(row['selector_us']), 'Unexpected sector work')
+    for field in ('candidate_triangles','active_walls'):
+        check(row[field]==group[5-index][field], 'Selection not repeatable')
+
+
 def analyze(r, manifest=None, photos=None):
-    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5','lie2-lab/6'] and r['complete'] is True, 'Incomplete or unknown trial')
+    check(r['schema'] in ['lie2-lab/1','lie2-lab/2','lie2-lab/3','lie2-lab/4','lie2-lab/5','lie2-lab/6','lie2-lab/7'] and r['complete'] is True, 'Incomplete or unknown trial')
     cube = r['schema']!='lie2-lab/1'
-    v6 = r['schema']=='lie2-lab/6'
+    sectors = r['schema']=='lie2-lab/7'
+    v6 = sectors or r['schema']=='lie2-lab/6'
+    if sectors:
+        check(r['plan']=='visibility' and r['target']==11 and r['sector_padding_m']==.35
+              and r['cache_transforms']==8184 and r['version']=='2.7.0-lab.8', 'Wrong sector setup')
     v5 = v6 or r['schema']=='lie2-lab/5'
     wall = v5 or r['schema']=='lie2-lab/4'
     photo = wall or r['schema']=='lie2-lab/3'
@@ -96,7 +120,7 @@ def analyze(r, manifest=None, photos=None):
     scenes = list(range(4)) if len(r['summary'])==4 else [blocks[0]['scenario']]
     orders = [['wall','auto','auto','wall'] if wall and i==1 else order for i in scenes]
     if v5:
-        check(r['plan'] in ('matrix','all','pair') and (r['plan']=='all')==(len(scenes)==4), 'Bad plan')
+        check((sectors or r['plan'] in ('matrix','all','pair')) and (r['plan']=='all')==(len(scenes)==4), 'Bad plan')
         check(r['target']==0 if r['plan']=='matrix' else type(r['target']) is int and (1<=r['target']<=7 or (v6 and r['target']==11)), 'Bad target')
         check(r['plan']!='all' or r['target']==7,'Wrong all-scenes preset')
         limits = r['relief']
@@ -105,6 +129,10 @@ def analyze(r, manifest=None, photos=None):
               and limits['radial']==[r['photo_bank'][f'radial-{n}.bin'] for n in range(6)], 'Wrong limits map')
         orders = []
         for scene in scenes:
+            if sectors:
+                check(scenes==[3] and route in ('overview','close'),'Wrong visibility scene')
+                orders.append(VISIBILITY)
+                continue
             if r['plan']=='matrix':
                 masks = [0,2,6,4] if scene==0 else [0,1,3,2,6,7,5,4]
             else:
@@ -147,12 +175,14 @@ def analyze(r, manifest=None, photos=None):
             tri = row['logical_triangles']
             check(len(tri)==n and all(type(t) is int and t>0 for t in tri), 'Invalid triangle counts')
             if v5:
-                mask = 11 if order[j]=='pixel' else VARIANTS.index(order[j])
+                mask = 11 if sectors or order[j]=='pixel' else VARIANTS.index(order[j])
                 packed, simple = mask & 1, mask & 2
                 loose = [1,8,16,160][scene]
                 groups = [0,1,4,40][scene] if packed else loose
                 budget = 12*(groups if packed else COUNTS[scene])
                 check(tri==[budget]*n, 'Incorrect visible budget')
+                if sectors:
+                    validate_selection(row,group,j,n)
                 check(len(pose['layout_sha256'])==64 and (scene!=1 or pose['layout_sha256']==layout['sha256']), 'Incorrect layout hash')
                 expected_start.update(mode='wall' if packed else 'auto', mask=mask, levels=[], groups=groups,
                                       logical_triangles=budget, shadow_groups=loose if simple else groups,
@@ -217,6 +247,11 @@ def analyze(r, manifest=None, photos=None):
             out['frame_median_change_pct'] = round(100*(b/a-1),3)
             out['frame_over_16_67_ms'] = sum(t > 1000/60 for row in pair for t in row['frame_ms'])
             out['frame_over_25_ms'] = sum(x>25 for x in intervals)
+            if sectors:
+                out['selector_ms']=stats(t/1000 for row in pair for t in row['selector_us'])
+                out['shadow_mean']=statistics.mean(x for row in pair for x in row['shadow_primitives'])
+                out['candidate_mean']=statistics.mean(x for row in pair for x in row['candidate_triangles'])
+                out['active_walls_mean']=statistics.mean(x for row in pair for x in row['active_walls'])
             if mode=='pixel':
                 budget = pair[0]['shadow_budget']
                 out['shadow_budget_range']=[min(budget),max(budget)]
@@ -231,13 +266,16 @@ def analyze_archive(path, manifest=None, photos=None):
     with zipfile.ZipFile(path) as archive:
         files = archive.infolist()
         names = {f.filename for f in files}
-        check(len(files) == len(names) and len(names) in (3,6), 'Missing or duplicate archive entries')
+        check(len(files) == len(names) and len(names) in (3,6,8), 'Missing or duplicate archive entries')
         check({'RESUMEN.txt','manifest.json'} <= names and sum(f.file_size for f in files) <= 16*1024*1024, 'Invalid ZIP structure')
         check(archive.read('RESUMEN.txt').decode('utf-8').strip(), 'Empty summary')
         meta = json.loads(archive.read('manifest.json'))
         check(meta['schema']=='lie2-zip/1' and meta['complete'] is True and meta['kind'] in ('auto','manual'), 'Incomplete archive')
         auto = meta['kind']=='auto'
-        check(len(meta['reports'])==len(files)-2==(4 if auto else 1), 'Incorrect report count')
+        sectors=auto and meta['version']=='2.7.0-lab.8'
+        if sectors:
+            plan=[('overview',[1280,800]),('close',[1280,800]),('close',[960,600]),('overview',[960,600]),('overview',[640,400]),('close',[640,400])]
+        check(len(meta['reports'])==len(files)-2==(len(plan) if auto else 1), 'Incorrect report count')
         results, reference = [], None
         for i, rec in enumerate(meta['reports']):
             name = rec['file']
@@ -252,7 +290,7 @@ def analyze_archive(path, manifest=None, photos=None):
             shortened = r['test_duration'] if r['plan']=='endurance' else (r['measured'],r['warmup'])!=(40,12)
             check(meta['test_duration'] is shortened, 'Invalid trial duration flag')
             if auto:
-                check((r['route'],r['size'])==plan[i] and r['plan']=='pair' and r['target']==11
+                check((r['route'],r['size'])==plan[i] and r['plan']==('visibility' if sectors else 'pair') and r['target']==11
                       and r['summary'][0]['count']==10000 and not r['display']['automatic']
                       and r['blocks'][0]['start']['light']==59, 'Incorrect automatic trial')
                 identity = [r[k] for k in ('schema','model','system','gpu','engine','bank','photo_bank','relief','measured','warmup')]

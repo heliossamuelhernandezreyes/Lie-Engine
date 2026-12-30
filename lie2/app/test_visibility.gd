@@ -59,13 +59,13 @@ func run() -> void:
             var same:=ref.get_data()==cropped.get_data()
             var row:={"step":i,"case":spec,"full":full,"cut":w.coverage.triangles,"remaining":w.coverage.active,
                 "before":before,"after":after,"identical":same}
-            if not same or before.visible!=after.visible or before.visible<=2 or before.shadow<=2 or w.coverage.triangles>full:
+            if not same or after.shadow>before.shadow or before.visible!=after.visible or before.visible<=2 or before.shadow<=2 or w.coverage.triangles>full:
                 if errors<2:
                     ref.save_png(dir.path_join("failure-%d-before.png"%errors))
                     cropped.save_png(dir.path_join("failure-%d-after.png"%errors))
                 errors+=1
                 printerr("VISIBILITY FAIL ",JSON.stringify(row))
-            if spec[1]=="close" and (i%4==0 or spec[2]!=59):
+            if before.shadow>0:
                 w.shadow_experiment("pixel")
                 var frustum:=w.camera.get_frustum()
                 for j in w.groups.size():
@@ -73,6 +73,7 @@ func run() -> void:
                     w.casters[j].visible=Demo.World.ShadowSectors.mask_for(frustum,panel.frame,false)!=0
                 await frames(2)
                 var naive:=lab.view.get_texture().get_image()
+                w.restore_casters()
                 var match_eye:=ref.get_data()==naive.get_data()
                 row.camera_only_identical=match_eye
                 if not match_eye:
@@ -90,4 +91,8 @@ func run() -> void:
     lab.queue_free()
     await process_frame
     print("VISIBILITY END ",errors)
-    quit(0 if errors==0 and wrong>0 else 1)
+    var near_reduction:=0
+    for item in rows:
+        if item.case==cases[0]:
+            near_reduction+=item.before.shadow-item.after.shadow
+    quit(0 if rows.size()==108 and errors==0 and wrong>0 and near_reduction>0 else 1)

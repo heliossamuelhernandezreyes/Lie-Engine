@@ -32,6 +32,7 @@ const PIXEL_SHADER := preload("res://pixel_wall.gdshader")
 const ShadowSectors=preload("res://shadow_sectors.gd")
 var coverage:=ShadowSectors.new()
 var use_sectors:=false
+var cropped:=false
 var pixel_lod := false
 var screen_height := 800
 var shadow_budget := 0
@@ -254,7 +255,9 @@ func build(index: int, reset_camera: bool=true) -> bool:
         return false
     scenario=index
     if use_sectors or not key.shadow_enabled:
-        shadow_experiment("pixel")
+        use_sectors=false
+        cropped=false
+        key.shadow_enabled=true
     if not prepare(index):
         bank.fault="No se pudo verificar la distribución de ladrillos."
         return false
@@ -375,18 +378,22 @@ func set_method(value: String) -> bool:
     update_view(true)
     return bank.fault.is_empty()
 
-# Only the dedicated comparison changes these settings. Return to the
+# The comparison and optional preview use these settings. Return to the
 # original state on exit, cancellation and any scene change.
 func shadow_experiment(method:String) -> void:
     use_sectors=method=="sector" and pixel_lod and scenario==3
     key.shadow_enabled=method!="off"
     if use_sectors:
         coverage.prepare(groups)
-    elif pixel_lod:
-        for i in groups.size():
-            casters[i].visible=true
-            casters[i].multimesh=groups[i].panel.proxies[groups[i].tier]
+    elif pixel_lod and cropped:
+        restore_casters()
     coverage.elapsed_us=0
+
+func restore_casters() -> void:
+    for i in groups.size():
+        casters[i].visible=true
+        casters[i].multimesh=groups[i].panel.proxies[groups[i].tier]
+    cropped=false
 
 func update_lods(reset: bool) -> void:
     var h:=mini(screen_height,draw_height)
@@ -411,7 +418,16 @@ func update_lods(reset: bool) -> void:
         shadow_budget+=12*panel.proxies[tier].instance_count
     if use_sectors:
         var start:=Time.get_ticks_usec()
-        coverage.apply(groups,casters,ShadowSectors.volume(camera,key))
+        # No measured gain in the centred, broad district views. Keeping
+        # every caster here can only add geometry, never remove a shadow.
+        if distance>=10.0 and focus.length_squared()<=1.0:
+            if cropped:
+                restore_casters()
+            coverage.triangles=shadow_budget
+            coverage.active=groups.size()
+        else:
+            coverage.apply(groups,casters,ShadowSectors.volume(camera,key))
+            cropped=true
         coverage.elapsed_us=Time.get_ticks_usec()-start
 
 func update_view(reset: bool=false) -> void:

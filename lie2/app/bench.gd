@@ -4,7 +4,7 @@ extends RefCounted
 # a missing timestamp into a zero. Intervals include scheduling and display waits.
 const Endurance = preload("res://endurance.gd")
 const IDS := ["auto","wall","auto_s","wall_s","auto_r","wall_r","auto_sr","wall_sr"]
-const TITLES := {"pixel":"LOD píxel","auto":"Auto","wall":"Paredes","auto_s":"Sombras","wall_s":"P + S",
+const TITLES := {"sector":"Sectores","off":"Sin sombra","pixel":"LOD píxel","auto":"Auto","wall":"Paredes","auto_s":"Sombras","wall_s":"P + S",
     "auto_r":"Relieve","wall_r":"P + R","auto_sr":"S + R","wall_sr":"P + S + R",
     "cube":"Lab 02","photo":"Foto 1K","surface":"Lie 2","mesh":"Malla","source":"Original"}
 
@@ -55,7 +55,15 @@ static func describe(result: Dictionary) -> String:
         return Endurance.describe(result)
     var lines := PackedStringArray()
     var routes := {"edge":"Canto","macro":"Macro","fixed":"Mi vista","close":"Cerca","overview":"General"}
-    lines.append("Lie 2.6 · Lab 07    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
+    lines.append("Lie 2.7 · Lab 08    %s    ·    %d × %d    ·    %s" % [str(result.gpu).left(36),result.size[0],result.size[1],routes[result.route]])
+    if result.plan=="visibility":
+        lines.append("Distrito · 10 000 piezas · 59° · %d cuadros por variante" % (2*result.measured))
+        var group:Dictionary=result.summary[0]
+        for id in ["pixel","sector","off"]:
+            var row:Dictionary=group[id]
+            var gpu:="sin datos" if row.gpu.n==0 else "%.2f ms"%row.gpu.p50_ms
+            lines.append("%s   ·   %.1f FPS   ·   GPU mediana %s   ·   cuadro p95 %.2f ms" % [TITLES[id],row.fps,gpu,row.frame.p95_ms])
+        return "\n".join(lines)
     lines.append("P = paredes   ·   S = sombra simple   ·   R = relieve selectivo")
     lines.append("Luz %d°   ·   %d cuadros por variante   ·   Tiempos p50 / p95 en ms" % [result.blocks[0].start.light,2*result.measured])
     for i in result.summary.size():

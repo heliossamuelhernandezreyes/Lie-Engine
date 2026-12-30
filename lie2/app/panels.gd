@@ -29,7 +29,7 @@ var references := OptionButton.new()
 var header := HBoxContainer.new()
 var choices := HBoxContainer.new()
 var foot := HBoxContainer.new()
-var file_name := "Lie-Engine-2.6.json"
+var file_name := "Lie-Engine-2.7.json"
 
 func panel_style(bg: Color, r: int=9, border: Color=Color.TRANSPARENT) -> StyleBoxFlat:
     var box := StyleBoxFlat.new()
@@ -123,8 +123,8 @@ func setup(controller, frame: TextureRect) -> void:
     mark.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
     mark.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     header.add_child(mark)
-    header.add_child(format_label(Label.new(),"Lie Engine 2.6",27,WHITE))
-    header.add_child(format_label(Label.new(),"LAB  07",15,AMBER))
+    header.add_child(format_label(Label.new(),"Lie Engine 2.7",27,WHITE))
+    header.add_child(format_label(Label.new(),"LAB  08",15,AMBER))
     references.custom_minimum_size=Vector2(165,44)
     references.add_theme_font_size_override("font_size",16)
     references.add_theme_stylebox_override("normal",panel_style(CHIP))
@@ -134,6 +134,7 @@ func setup(controller, frame: TextureRect) -> void:
         references.add_item("Ver "+lab.Bench.TITLES[id])
     references.add_item("Combinar modos")
     references.add_item("Medir las 4")
+    references.add_item("Meta 60 FPS")
     references.item_selected.connect(more)
     header.add_child(references)
     header.add_spacer(false)
@@ -191,7 +192,7 @@ func setup(controller, frame: TextureRect) -> void:
     action("Último ZIP","archive",0,196,548,170,50)
     action("Comparar A/B","compare",0,18,607,170,50)
     action("Resultados","results",0,196,607,170,50)
-    dialog.title="Lie Engine 2.6   /   Resultados"
+    dialog.title="Lie Engine 2.7   /   Resultados"
     dialog.ok_button_text="Cerrar"
     var save := dialog.add_button("Guardar JSON",true,"save")
     var copy := dialog.add_button("Guardar ZIP",true,"zip")
@@ -213,7 +214,7 @@ func setup(controller, frame: TextureRect) -> void:
     save_dialog.use_native_dialog=true
     save_dialog.file_selected.connect(write_result)
     add_child(save_dialog)
-    zip_dialog.title="Lie Engine 2.6   /   Archivo de pruebas"
+    zip_dialog.title="Lie Engine 2.7   /   Archivo de pruebas"
     zip_dialog.ok_button_text="Cerrar"
     folder_button=zip_dialog.add_button("Guardar en…",true,"choose")
     share_button=zip_dialog.add_button("Compartir ZIP",true,"share")
@@ -253,6 +254,7 @@ func arrange() -> void:
 func sync() -> void:
     var w=lab.world
     references.disabled=lab.busy
+    references.set_item_text(lab.METHODS.size()+3,"Salir de Meta 60" if lab.adaptive else "Meta 60 FPS")
     references.set_item_disabled(lab.METHODS.find("source")+1,w.scenario!=0)
     references.set_item_disabled(lab.METHODS.size()+2,lab.route in ["fixed","macro","edge"])
     references.select(0 if w.mode in ["auto","wall"] else lab.METHODS.find(w.mode)+1)
@@ -285,7 +287,7 @@ func sync() -> void:
 
 func telemetry() -> void:
     fps.text="Midiendo" if lab.busy else ("%d FPS" % Engine.get_frames_per_second() if Time.get_ticks_msec()>1200 and Engine.get_frames_per_second()>1 else "— FPS")
-    pixel.text="Render %d × %d" % [lab.view.size.x,lab.view.size.y]
+    pixel.text=("Meta 60  ·  %d × %d" if lab.adaptive and not lab.busy else "Render %d × %d") % [lab.view.size.x,lab.view.size.y]
     var n: int = lab.world.groups.size()
     tris.text="%d triángulos lógicos  ·  %d %s" % [lab.world.triangles,n,"grupo" if n==1 else "grupos"]
     detail.text="Arrastra para girar  ·  Dos dedos para acercar y mover" if OS.has_feature("mobile") else "Arrastra para girar  ·  Rueda para acercar"
@@ -299,12 +301,14 @@ func telemetry() -> void:
         var tiers:PackedInt32Array=lab.world.shadow_lods
         tris.text="Sombras   ·   %d pieza   /   %d fila   /   %d fachada" % [tiers[0],tiers[1],tiers[2]]
         detail.text="Pantalla %d × %d   ·   Visor %d × %d   ·   LOD %d px" % [lab.display_info.screen[0],lab.display_info.screen[1],lab.display_info.image[0],lab.display_info.image[1],lab.display_info.effective_height]
+    if lab.world.use_sectors and not lab.busy:
+        tris.text="Sombras  ·  %d de 40 muros  ·  %d triángulos" % [lab.world.coverage.active,lab.world.coverage.triangles]
     if lab.busy:
-        detail.text="Prueba automática · %d de 4 · Mantén la app abierta" % lab.trial_number if lab.bundling else "Midiendo tiempos por cuadro"
+        detail.text="Prueba %d de 6 · La luz se prueba con y sin sombras" % lab.trial_number if lab.bundling else "Midiendo tiempos por cuadro"
         tris.text="%d piezas" % lab.World.COUNTS[lab.world.scenario] if lab.world.scenario>0 else "1 pieza"
 
 func present(result: Dictionary) -> void:
-    file_name="Lie-Engine-2.6-"+("continuo-" if result.plan=="endurance" else "")+result.route+"-"+str(result.date_local).replace(":","-")+".json"
+    file_name="Lie-Engine-2.7-"+("continuo-" if result.plan=="endurance" else "")+result.route+"-"+str(result.date_local).replace(":","-")+".json"
     dialog.dialog_text=lab.Bench.describe(result)
     dialog.popup_centered()
 
@@ -334,6 +338,8 @@ func write_result(path: String) -> void:
 func more(i:int) -> void:
     if i>0 and i<=lab.METHODS.size():
         lab.command("mode",lab.METHODS[i-1])
+    elif i==lab.METHODS.size()+3:
+        lab.command("adaptive")
     elif i>lab.METHODS.size():
         lab.command("matrix" if i==lab.METHODS.size()+1 else "all")
     else:
@@ -342,7 +348,7 @@ func more(i:int) -> void:
 func present_zip(message:String="") -> void:
     var info:Dictionary=lab.archive
     var published:bool=not info.uri.is_empty()
-    var caption:="4 de 4 recorridos completos" if info.kind=="auto" else "Prueba individual completa"
+    var caption:="6 de 6 recorridos completos" if info.kind=="auto" else "Prueba individual completa"
     var lines:=PackedStringArray([caption,""])
     if published:
         lines.append("Guardado en Descargas")

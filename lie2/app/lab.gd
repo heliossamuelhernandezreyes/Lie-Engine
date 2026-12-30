@@ -16,6 +16,11 @@ var ui := Panels.new()
 var ready_for_input := false
 var start_pixel := true
 var fit_screen := false
+const Adaptive=preload("res://adaptive_raster.gd")
+var adaptive:=false
+var policy:=Adaptive.new()
+var tick:=0
+var cap:=1280
 var prefer_pixel := false
 var display_info:Dictionary={}
 var pending_resize:=false
@@ -56,8 +61,8 @@ func _ready() -> void:
     add_child(ui)
     ui.setup(self,frame)
     RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(),true)
-    if FileAccess.file_exists("user://lie26-last.json"):
-        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie26-last.json"))
+    if FileAccess.file_exists("user://lie27-last.json"):
+        var previous = JSON.parse_string(FileAccess.get_file_as_string("user://lie27-last.json"))
         if previous is Dictionary and previous.get("schema")=="lie2-lab/6" and previous.get("complete")==true and previous.has_all(["route","size","summary","gpu","blocks","date_local","orders","measured"]):
             latest=previous
     archive=Reports.recover()
@@ -94,7 +99,14 @@ func refresh_display() -> void:
     var image:=World.PixelLOD.window_pixels(ui.stage.size,ui.size,sz)
     var old_size:=view.size
     var old_height:=world.screen_height
-    if fit_screen:
+    if adaptive:
+        var new_cap:=Adaptive.limit(World.PixelLOD.raster(image).x)
+        if new_cap!=cap or view.size.x>new_cap or view.size.x<640 or not view.size.x in WIDTHS:
+            cap=new_cap
+            view.size=Vector2i(cap,cap*5/8)
+            policy.reset(48)
+        fit_screen=cap<640
+    elif fit_screen:
         view.size=World.PixelLOD.raster(image)
     world.draw_height=view.size.y
     world.screen_height=image.y
@@ -184,12 +196,20 @@ func command(op: String, value=0) -> bool:
                 prefer_packed=world.mode=="wall"
                 prefer_pixel=world.pixel_lod
             ui.progress.text=hint()
+        "adaptive":
+            adaptive=not adaptive
+            fit_screen=not adaptive
+            cap=0
+            tick=0
+            refresh_display()
         "fit":
+            adaptive=false
             fit_screen=true
             refresh_display()
         "resolution":
             if value not in WIDTHS:
                 return false
+            adaptive=false
             fit_screen=false
             view.size=Vector2i(value,int(value)*5/8)
             refresh_display()
@@ -198,6 +218,8 @@ func command(op: String, value=0) -> bool:
             if (not value is float and not value is int) or not is_finite(value) or absf(value)>180:
                 return false
             world.set_light(value)
+            if world.use_sectors:
+                world.update_view()
         "reset":
             spinning = false
             clear_gestures()
@@ -226,12 +248,41 @@ func command(op: String, value=0) -> bool:
             ui.present(latest)
         _:
             return false
+    if not busy and not bundling:
+        sync_preview()
     ui.sync()
     return true
+
+func sync_preview() -> void:
+    var enable:=adaptive and world.pixel_lod and world.scenario==3
+    if enable!=world.use_sectors:
+        world.shadow_experiment("sector" if enable else "pixel")
+        world.update_view()
+
+func freeze_preview() -> void:
+    tick=0
+    policy.reset(48)
+    if world.use_sectors:
+        world.shadow_experiment("pixel")
+
+func live_raster() -> void:
+    if ui.dialog.visible or ui.save_dialog.visible or ui.zip_dialog.visible or ui.zip_picker.visible:
+        tick=0
+        return
+    var now:=Time.get_ticks_usec()
+    if tick>0 and cap>=640:
+        var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(view.get_viewport_rid())
+        var wanted:=policy.step(view.size.x,cap,(now-tick)*0.001,gpu)
+        if wanted!=view.size.x:
+            view.size=Vector2i(wanted,wanted*5/8)
+            refresh_display()
+    tick=now
 
 func _process(delta: float) -> void:
     if not ready_for_input or busy:
         return
+    if adaptive and not bundling:
+        live_raster()
     if downloads.pending or awaiting_share:
         status_clock+=delta
         if status_clock>0.35:
@@ -251,6 +302,8 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
     if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT]:
         clear_gestures()
+        tick=0
+        policy.reset(24)
         if busy:
             cancel = true
 
@@ -318,6 +371,7 @@ func pan(motion: Vector2) -> void:
 func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=false) -> void:
     if busy or (all_scenes and matrix) or events<2 or warm<2 or (all_scenes and route in ["fixed","macro","edge"]):
         return
+    freeze_preview()
     busy=true
     cancel=false
     clear_gestures()
@@ -329,6 +383,12 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
     output.display=display_info.duplicate(true)
     output.plan="matrix" if matrix else ("all" if all_scenes else "pair")
     output.target=0 if matrix else (7 if all_scenes else target_mask())
+    if bundling:
+        output.schema="lie2-lab/7"
+        output.plan="visibility"
+        output.sector_padding_m=World.ShadowSectors.PAD
+        output.cache_transforms=world.coverage.cached_instances
+        output.scope+=" shadow_budget is the uncut LOD. candidate_triangles and active_walls follow sector selection, before renderer culling. selector_us measures script time separately. off disables only the shadow map for diagnosis."
     output.relief=world.bank.relief
     output.photo_bank=world.bank.photographic.sha256
     output.photo_resolution=world.bank.photographic.resolution
@@ -350,17 +410,19 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
         var path := []
         for i in range(-warm,events):
             path.append(Routes.pose(scene,route,i,events,base))
-        var order:=Bench.order_for(scene,output.target,matrix)
+        var order:Array=Reports.MODES if bundling else Bench.order_for(scene,output.target,matrix)
         output.orders.append(order)
         for block in order.size():
-            if cancel or not world.set_variant(World.PIXELS if order[block]=="pixel" else Bench.IDS.find(order[block])):
+            if bundling:
+                world.shadow_experiment(order[block])
+            if cancel or not world.set_variant(World.PIXELS if bundling or order[block]=="pixel" else Bench.IDS.find(order[block])):
                 cancel=true
                 break
             Routes.apply(world,path[0],true)
             ui.sync()
             ui.progress.text = "%s   ·   %s   ·   %d / %d" % [NAMES[scene],Bench.title(scene,order[block]),block+1,order.size()]
             if bundling:
-                ui.progress.text="%d/4 · %s · %d · %s " % [trial_number,("General" if route=="overview" else "Cerca"),view.size.x,Bench.title(scene,order[block])]
+                ui.progress.text="%d/6 · %s · %d · %s " % [trial_number,("General" if route=="overview" else "Cerca"),view.size.x,Bench.title(scene,order[block])]
             for i in warm:
                 Routes.apply(world,path[i])
                 await RenderingServer.frame_post_draw
@@ -372,6 +434,12 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
             var row := {"scenario":scene,"mode":order[block],"block":block+1,"start":world.snapshot(),
                 "frame_ms":[],"viewport_cpu_ms":[],"viewport_gpu_ms":[],"logical_triangles":[],
                 "camera":[],"shadow_budget":[],"shadow_tiers":[],"visible_primitives":[],"shadow_primitives":[],"visible_calls":[],"shadow_calls":[]}
+            if bundling:
+                row.casts_shadows=world.key.shadow_enabled
+                row.sector_selection=world.use_sectors
+                row.candidate_triangles=[]
+                row.active_walls=[]
+                row.selector_us=[]
             row.memory_before = Bench.memory()
             var last := Time.get_ticks_usec()
             for i in events:
@@ -392,6 +460,11 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
                 if world.pixel_lod:
                     row.shadow_budget.append(world.shadow_budget)
                     row.shadow_tiers.append(Array(world.shadow_lods))
+                if bundling:
+                    var enabled:=world.key.shadow_enabled
+                    row.candidate_triangles.append(world.coverage.triangles if world.use_sectors else (world.shadow_budget if enabled else 0))
+                    row.active_walls.append(world.coverage.active if world.use_sectors else (world.groups.size() if enabled else 0))
+                    row.selector_us.append(world.coverage.elapsed_us if world.use_sectors else 0)
                 row.visible_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
                 row.shadow_primitives.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME))
                 row.visible_calls.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
@@ -407,6 +480,8 @@ func run_series(all_scenes: bool, events: int=40, warm: int=12, matrix: bool=fal
     finish_trial(output,saved,was_spinning)
 
 func finish_trial(output:Dictionary,saved:Dictionary,was_spinning:bool) -> void:
+    if bundling:
+        world.shadow_experiment("pixel")
     world.restore(saved)
     spinning=was_spinning
     busy=false
@@ -416,9 +491,10 @@ func finish_trial(output:Dictionary,saved:Dictionary,was_spinning:bool) -> void:
     if bundling:
         trial_result=output if not cancel else {}
         return
+    sync_preview()
     if not cancel:
         latest=output
-        var file := FileAccess.open("user://lie26-last.json",FileAccess.WRITE)
+        var file := FileAccess.open("user://lie27-last.json",FileAccess.WRITE)
         if file:
             file.store_string(JSON.stringify(latest,"  "))
             file.close()
@@ -431,6 +507,7 @@ func finish_trial(output:Dictionary,saved:Dictionary,was_spinning:bool) -> void:
 func endurance(interval_us:int=60000000,intervals:int=15) -> void:
     if busy or not world.pixel_lod or intervals<1 or intervals>15 or interval_us<10000:
         return
+    freeze_preview()
     busy=true
     cancel=false
     clear_gestures()
@@ -493,13 +570,15 @@ func endurance(interval_us:int=60000000,intervals:int=15) -> void:
         output.measured+=bucket.count
     finish_trial(output,saved,was_spinning)
 
-# Reuse the same six-block comparison as the manual test. No popups, save
+# Isolate shadow selection in the automatic series. No popups, save
 # dialogs or filesystem writes between the measured passes.
 func automate(events:int=Reports.STEPS,warm:int=Reports.WARMUP) -> void:
     if busy or bundling or events<2 or warm<2:
         return
     var original:=world.snapshot()
-    var settings:=[route,view.size,fit_screen,prefer_pixel,prefer_packed,spinning]
+    var settings:=[route,view.size,fit_screen,prefer_pixel,prefer_packed,spinning,adaptive]
+    freeze_preview()
+    adaptive=false
     var keep:=DisplayServer.screen_is_kept_on()
     DisplayServer.screen_set_keep_on(true)
     var completed:Array=[]
@@ -507,6 +586,9 @@ func automate(events:int=Reports.STEPS,warm:int=Reports.WARMUP) -> void:
     clear_gestures()
     spinning=false
     var ok:=command("scene",3) and command("variant",World.PIXELS) and command("light",59)
+    if ok:
+        # Keep candidate resources resident during every variant.
+        world.coverage.prepare(world.groups)
     for i in Reports.PLAN.size():
         var spec:Array=Reports.PLAN[i]
         if not ok or not command("resolution",spec[0]) or not command("route",spec[1]):
@@ -529,8 +611,10 @@ func automate(events:int=Reports.STEPS,warm:int=Reports.WARMUP) -> void:
     prefer_pixel=settings[3]
     prefer_packed=settings[4]
     spinning=settings[5]
+    adaptive=settings[6]
     refresh_display()
     world.restore(original)
+    sync_preview()
     if ok:
         busy=true
         ui.sync()
