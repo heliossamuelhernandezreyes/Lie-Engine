@@ -69,13 +69,19 @@ jobs:
           adb shell input keyevent 82
           adb install probe.apk
           adb logcat -c
-          adb shell monkey -p org.lieengine.zipprobe -c android.intent.category.LAUNCHER 1
-          for i in $(seq 1 45); do
-            adb logcat -d > android.log
-            if grep -q LIE_SHARE_CHOOSER android.log; then break; fi
+          adb logcat -v brief > android.log 2>&1 &
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p org.lieengine.zipprobe
+          for i in $(seq 1 24); do
+            if grep -qE 'LIE_SHARE_CHOOSER|LIE_FAIL|SCRIPT ERROR|Fatal signal' android.log; then break; fi
             sleep 2
           done
-          grep -E 'LIE_|godot|AndroidRuntime|Exception' android.log | tail -80
+          sleep 2
+          adb shell run-as org.lieengine.zipprobe cat files/stage.txt >stage.log || true
+          cat stage.log >>android.log
+          adb shell ls -la /sdcard/Download/
+          adb shell dumpsys activity activities | grep -e 'ResumedActivity' -e 'mResumedActivity' -e 'ChooserActivity' | head -8 || true
+          grep -Ei 'LIE_|godot|zipprobe|FATAL EXCEPTION|Fatal signal|SCRIPT ERROR|LieDownloads' android.log | tail -100 || true
+          adb logcat -d -b crash | tail -25 || true
           grep -q LIE_PROBE_OK android.log
           grep -qi 'LIE_SHARE_CHOOSER true' android.log
           adb pull /sdcard/Download/LIE-Android-Probe.zip check.zip
