@@ -1,17 +1,39 @@
-# Lie Engine 2.5 · Lab 06
+# Lie Engine 2.6 · Lab 07
 
-El laboratorio prueba cuánto trabajo se puede ahorrar cuando un ladrillo ocupa pocos píxeles en pantalla. Usa Godot 4.7.2 con Mobile y Vulkan. El APK de depuración para Android ARM64 tiene el identificador `org.lieengine.radial.lab06` y la versión `2.5.0-lab.6` (20506). Puede convivir con Lab 05.
+El laboratorio mide cuánto trabajo se puede ahorrar cuando un ladrillo ocupa pocos píxeles en el visor. Usa Godot 4.7.2, Mobile y Vulkan. El APK de depuración para Android ARM64 usa el identificador `org.lieengine.radial.lab07` y la versión `2.6.0-lab.7` (20607). Se puede instalar junto con Lab 06. Se conservan el renderizador, los bancos y los umbrales de Lab 06.
 
-## Primera prueba en el teléfono
+## Obtener un único archivo desde el teléfono
 
-1. Abre **Distrito** con **General**, **LOD píxel**, luz a **59°** y ancho **1280**. Al arrancar viene seleccionado **Pantalla**. Fijar 1280 permite repetir la prueba de 1280 × 800.
-2. Pulsa **Probar LOD**. Deja que termine y usa **Copiar resumen**. Conserva también el JSON si necesitas revisar las muestras. Solo se guarda automáticamente el último resultado completo.
-3. Repite con **Cerca**. Examina los bordes de la puerta, las juntas y las sombras sobre el piso. Un dedo gira la vista, dos dedos acercan y desplazan, y un doble toque restablece el encuadre. **Mi vista** fija la cámara.
-4. Vuelve a **General** y usa **Pantalla** para ver si el ajuste automático elige otra resolución. Para estudiar rendimiento sostenido, **Test 15 min** repite el recorrido de LOD píxel cada 20 segundos y resume cada minuto. **Detener** conserva el resultado anterior. Salir de la app o cambiar el tamaño de la ventana cancela la prueba.
+1. Toca **Prueba + ZIP** en el panel derecho. La app configura la escena, los modos, la luz y las resoluciones.
+2. Mantén la app en primer plano hasta ver **4 de 4 recorridos completos**. **Detener**, salir durante la toma o redimensionar la ventana cancela el ensayo y conserva el último archivo completo.
+3. Adjunta el archivo `LIE-07-Auto-…zip` desde **Descargas** o pulsa **Compartir ZIP** y elige la app de destino. En Android 10 o posterior, Lie intenta guardar en Descargas y comprueba el contenido antes de publicarlo. Si falla, usa **Guardar en…** y elige una carpeta en el selector del sistema. **Último ZIP** recupera la copia interna al volver a abrir la aplicación.
+
+El ZIP contiene un resumen legible, cuatro informes de medición y un índice con tamaños y sumas SHA-256. Incluye modelo de dispositivo, sistema, GPU, hora local, configuración y mediciones. La aplicación no pide permisos de almacenamiento ni envía datos automáticamente. El usuario decide si comparte el archivo. No hace falta usar el portapapeles, abrir JSON ni extraer el ZIP.
+
+| Paso | Recorrido | Render |
+| --- | --- | --- |
+| 1 | General | 1280 × 800 |
+| 2 | Cerca | 1280 × 800 |
+| 3 | Cerca | 640 × 400 |
+| 4 | General | 640 × 400 |
+
+La serie fija **Distrito**, 10 000 ladrillos y luz a **59°**. En cada recorrido se reproduce la misma secuencia de cámara en los seis tramos de **Probar LOD**. Son 960 cuadros medidos y 288 de preparación en total. Cada archivo conserva la resolución interna, el tamaño del visor y el de la pantalla. Al final se restablecen la vista y los ajustes anteriores. El ZIP automático es independiente del último resultado manual.
+
+## Mediciones opcionales
+
+**Test 15 min** repite el recorrido de LOD píxel cada 20 segundos y resume los resultados por minuto. Se ejecuta por separado. Para esta y otras pruebas individuales, toca **Guardar ZIP** al terminar o abre **Resultados** y toca **Guardar ZIP**. El archivo se llama `LIE-07-Manual-…zip`. El menú **Más pruebas** conserva las combinaciones y la comparación de las cuatro escenas. **Pantalla** ajusta la resolución al visor. Un dedo gira la cámara, dos dedos acercan y desplazan, y un doble toque restablece el encuadre. **Mi vista** fija la cámara.
 
 **Probar LOD** ejecuta Auto → P + S → LOD píxel → LOD píxel → P + S → Auto. Cada tramo utiliza la misma cámara con 12 cuadros de preparación y 40 medidos. P + S combina paredes con sombra simple por pieza y permite aislar el aporte de Lab 06. El porcentaje de la pantalla compara la mediana de GPU con Auto. Para comparar con P + S, mira directamente los milisegundos de ambas filas, el p95 del cuadro y los cuadros de más de 25 ms. Repite en condiciones similares de brillo, carga y temperatura inicial.
 
 El ensayo continuo usa tiempo de reloj, con histogramas de 0.1 ms y memoria de tamaño fijo. Cuenta intervalos entre cuadros completos y guarda el tiempo del visor por separado cuando existe. Los valores RD corresponden a la memoria que informa el dispositivo de renderizado. La app no lee temperatura, consumo de batería ni memoria total del proceso. Una caída de FPS por sí sola no identifica la causa.
+
+## Verificación de Lab 07
+
+El [registro de compilación](evidence/lab07/android-build.json) identifica el APK de prueba y el adaptador de Android. Se comprobaron firma v2 y v3, alineación de 16 KiB, arquitectura, permisos, atribución, 52 archivos de los bancos y mapa de límites. Se extrajeron los recursos compilados del instalador para repetir la serie completa sin pantalla, cancelar, reabrir y analizar los ZIP. El [registro de pruebas](evidence/lab07/verification.json) conserva los resultados, límites y fallos de puesta en marcha.
+
+La [prueba de transferencia](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52645103803) instaló en Android 15 emulado una app de prueba x86_64 con el mismo adaptador de Descargas. Se comprobó el rechazo de un archivo inexistente, la aparición del selector de destino para compartir, la descarga del ZIP desde la carpeta pública y la lectura correcta del resumen. No se seleccionó un destinatario. El emulador registró errores de shaders de OpenGL ES en esa app auxiliar. Esta comprobación cubre la transferencia de archivos.
+
+La [prueba gráfica](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52645103795) usó Godot Mobile con Vulkan por software en Linux. Se validaron la serie automática abreviada, una individual y dos intervalos breves del modo de resistencia. Las imágenes de la ventana de compartir solo comprueban el diseño. Quedan pendientes el APK ARM64 en un teléfono físico, el selector alternativo de archivos en ese equipo y las mediciones de rendimiento y estabilidad en la GPU móvil.
 
 ## Qué adapta el motor
 
@@ -21,7 +43,7 @@ El ensayo continuo usa tiempo de reloj, con histogramas de 0.1 ms y memoria de t
 - **Sombras** elige una representación por pared a partir de la profundidad más cercana estimada. Por encima de 24 px usa una caja por pieza, entre 8 y 24 px combina tramos de la misma fila y por debajo de 8 px agrupa rectángulos. Una banda de ±12 % evita alternar de nivel al mover poco la cámara. La representación lejana aproxima el desfase entre filas y las juntas. Respeta las celdas vacías de puertas y ventanas. La dirección del sol puede hacer visibles las diferencias.
 - **Memoria** mantiene los tres niveles preparados y comparte las transformaciones de sombra si coinciden las dimensiones, el desplazamiento y todos los huecos. Cuatro plantillas cubren el muro, las fachadas con puerta, las de ventana y las cerradas. Los tonos y giros siguen perteneciendo a cada pared. Se cambian referencias durante el recorrido sin reconstruir las cajas. En Distrito se reutilizan nueve MultiMesh con 860 transformaciones únicas entre los tres niveles. Crear una copia para cada fachada requeriría 11 540 transformaciones. Con 12 componentes de 32 bits por transformación, el contenido compartido suma 41 280 bytes. Quedan fuera los nodos, los metadatos, las tablas de estilo, los bancos y la memoria adicional del controlador.
 
-## Resultados y límites
+## Resultados y límites del renderizador de Lab 06
 
 La siguiente tabla resume el [presupuesto geométrico](evidence/lab06/budgets.json) para 10 000 ladrillos. Cada ruta tiene 40 poses después de 12 pasos de preparación. Se supone que la imagen mostrada es al menos tan alta como el render. La referencia P + S asigna 120 000 triángulos de sombra. Tanto P + S como LOD píxel asignan 480 triángulos visibles en 40 prismas. Son conteos previos al descarte de Godot, sin suelo.
 
@@ -48,18 +70,18 @@ Medianas de 16 intervalos de cuadro por modo en la ejecución a tamaño completo
 
 En la vista General la reducción de triángulos de sombra superó el 80 %, pero a 1280 × 800 el tiempo mediano de cuadro apenas bajó un 1.7 % frente a P + S. En Cerca con esa resolución los 40 muros conservaron sombra por pieza y la mediana subió un 6.7 %. El siguiente experimento sería medir el costo de elegir niveles durante el acercamiento y comparar con P + S en la GPU del teléfono. Hasta entonces, el modo LOD píxel es experimental.
 
-El [registro de Android](evidence/lab06/android-build.json) identifica el APK. Se verificaron firmas v2 y v3, alineación de 16 KiB, ausencia de permisos, los 33 archivos del escaneo, los 19 de fotografía y los límites. Se cargaron los recursos exportados en Godot sin pantalla en Linux y se repitieron los conteos de geometría. Esta comprobación no ejecuta Android. Están pendientes el comportamiento táctil, los tiempos reales de la Mali y la sesión de 15 minutos en teléfono.
+El [registro de Android de Lab 06](evidence/lab06/android-build.json) identifica el APK anterior. Se verificaron firmas v2 y v3, alineación de 16 KiB, ausencia de permisos, los 33 archivos del escaneo, los 19 de fotografía y los límites. Se cargaron los recursos exportados en Godot sin pantalla en Linux y se repitieron los conteos de geometría. Esta comprobación no ejecuta Android. Están pendientes el comportamiento táctil, los tiempos reales de la Mali y la sesión de 15 minutos en teléfono.
 
 ## Cómo repetir las pruebas
 
 El repositorio mantiene el código y los generadores. Los bancos se distribuyen aparte. Sigue [reconstruir desde el escaneo](#reconstruir-desde-el-escaneo) o copia los directorios intactos `bank`, `photo`, `relief` y el archivo `ATTRIBUTION.txt` desde el proyecto de Lab 05 a una copia de `lie2/app`. No mezcles scripts de distintas versiones. Usa una carpeta de datos desechable para las pruebas.
 
-También puedes recuperar solo los bancos y la atribución del APK de esta entrega. Este camino se probó con el código de la misma revisión y produjo los mismos presupuestos de sombra. Desde la raíz del repositorio en Bash, ajusta la ruta de `apk` y define `GODOT` con la ruta del ejecutable 4.7.2 antes de comenzar.
+También puedes recuperar solo los bancos y la atribución del APK de esta entrega. Los datos de esta entrega se verifican contra el registro de compilación. Desde la raíz del repositorio en Bash, ajusta la ruta de `apk` y define `GODOT` con la ruta del ejecutable 4.7.2 antes de comenzar.
 
 ~~~bash
 set -e
-apk="/ruta/Lie-Engine-2.5-Lab-06.apk"
-expected=$(python3 -c 'import json; print(json.load(open("lie2/evidence/lab06/android-build.json"))["sha256"])')
+apk="/ruta/Lie-Engine-2.6-Lab-07.apk"
+expected=$(python3 -c 'import json; print(json.load(open("lie2/evidence/lab07/android-build.json"))["sha256"])')
 printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
 work=$(mktemp -d)
 cp -R lie2/app "$work/lab"
@@ -75,6 +97,10 @@ Con `$work/lab` listo, ejecuta las pruebas desde la misma terminal. La prueba de
 mkdir -p "$work/evidence"
 export LIE2_EVIDENCE="$work/evidence"
 export XDG_DATA_HOME="$work/datos"
+"$GODOT" --headless --path "$work/lab" --script res://test_zip.gd
+for f in "$work/evidence"/{automatic,single,endurance}.zip; do
+    python3 lie2/tools/analyze.py "$f" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
+done
 "$GODOT" --headless --path "$work/lab" --script "$PWD/lie2/evidence/lab06/budget.gd"
 "$GODOT" --headless --path "$work/lab" --script "$PWD/lie2/evidence/lab06/resize.gd"
 "$GODOT" --path "$work/lab" --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://test_pixels.gd
@@ -82,6 +108,8 @@ for f in "$work/evidence"/pixel-*.json; do
     python3 lie2/tools/analyze.py "$f" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
 done
 ~~~
+
+El ensayo de ZIP sin pantalla simula las señales de fin de cuadro para comprobar la secuencia completa, la cancelación y la recuperación. Los tiempos obtenidos así carecen de valor para medir rendimiento. La ejecución con pantalla y Vulkan acorta la serie a cuatro muestras por tramo y tres de preparación.
 
 El script de presupuesto usa alturas controladas y una prueba breve de 15 intervalos. El ensayo gráfico usa dos intervalos cortos. Ambos marcan `test_duration=true`. El analizador rechaza informes parciales, ensayos breves etiquetados como completos, recuentos inconsistentes y discrepancias entre cámaras de la serie comparativa.
 
@@ -200,11 +228,12 @@ Combinar 8 recorre Auto, P, P+S, S, S+R, P+S+R, P+R y R. Después repite la seri
 - `camera` conserva giro, inclinación, distancia y las tres coordenadas del punto de enfoque por cuadro. `logical_triangles` registra la geometría asignada. Los campos `visible_primitives`, `shadow_primitives`, `visible_calls` y `shadow_calls` proceden directamente de los contadores del visor. Pueden incluir otras superficies y reflejar cuadros anteriores.
 - `memory_before` y `memory_after` registran en bytes la memoria estática de Godot y las asignaciones del dispositivo gráfico. La caché es compartida. `original_loaded` indica si el usuario ya cargó el escaneo de referencia. Estos datos no permiten atribuir memoria a cada método ni medir PSS, temperatura o potencia.
 
-El analizador admite los formatos de Lab 01 a Lab 06. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
+El analizador admite los informes de Lab 01 a Lab 07 y los archivos ZIP de Lab 07. Lee cada entrada en memoria, comprueba el índice y los informes sin extraer archivos al disco y verifica el orden de la serie automática. El contenedor usa `lie2-zip/1` y conserva informes `lie2-lab/6`. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
 
 Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 
 ```bash
+python3 lie2/tools/analyze.py /ruta/LIE-07-Auto-*.zip  # un ZIP por invocación
 python3 lie2/tools/analyze.py /ruta/informe.json
 ```
 
@@ -256,11 +285,11 @@ done
 
 ## Exportar el APK de depuración
 
-Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools y build-tools 36.0.0. El exportador reutiliza la configuración Android del repositorio, que escribe la ruta del SDK en la configuración local de Godot. Conviene usar un perfil de compilación separado. Configura `ANDROID_HOME`, `JAVA_HOME` y `GODOT` antes de ejecutar los comandos. La llave temporal es de pruebas y debe permanecer fuera del proyecto. Guárdala por separado si necesitas actualizar la misma instalación.
+Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools, platforms/android-35 y build-tools 36.0.0. El exportador compila el adaptador de Descargas con javac y d8 y lo incorpora a una copia temporal de la plantilla. La opción `--bridge` acepta una carpeta ya compilada con `classes.dex` y `bridge.json` de la misma fuente. El exportador reutiliza la configuración Android del repositorio, que escribe la ruta del SDK en la configuración local de Godot. Conviene usar un perfil de compilación separado. Configura `ANDROID_HOME`, `JAVA_HOME` y `GODOT` antes de ejecutar los comandos. La llave temporal es de pruebas y debe permanecer fuera del proyecto. Guárdala por separado si necesitas actualizar la misma instalación.
 
 ```bash
 keytool -genkeypair -keystore "$work/lab.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Lie Engine 2 Laboratory,O=Lie,C=MX'
-python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.5-Lab-06.apk"
+python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.6-Lab-07.apk"
 ```
 
 El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos, además del mapa de límites. La firma se genera localmente y cambia si cambia la llave.

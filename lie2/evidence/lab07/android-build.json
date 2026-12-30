@@ -1,0 +1,22 @@
+{
+  "apk": "Lie-Engine-2.6-Lab-07.apk",
+  "bytes": 87099783,
+  "sha256": "5dbe6b423e923c65ca6cd996a2c38e0045158ac459cd5ca10d9acabacc47b11b",
+  "version": "2.6.0-lab.7",
+  "code": 20607,
+  "package": "org.lieengine.radial.lab07",
+  "abi": "arm64-v8a",
+  "permissions": [],
+  "physical_android_tested": false,
+  "signing": "debug",
+  "verified_bank_files": 33,
+  "verified_photo_files": 19,
+  "scan_sha256": "b55b9d584fcfa6d7baf9e1d815c02578d91e092efc4cf88a47c23bbee643031b",
+  "manifest_sha256": "08d11b28fd3c4588dfe40247a0804d868ac7b458a8eae7374d319480130c7632",
+  "downloads": {
+    "source_sha256": "13ab1dac973fe1503ea29ffa8c27722d778e5fe6d4bd778196f3b13010327108",
+    "dex_sha256": "11078437184a70a1f7a0d54b1ed64c4afb5553be6480171d1d6257fbf6f753d0",
+    "compile_api": 35,
+    "minimum_api": 24
+  }
+}

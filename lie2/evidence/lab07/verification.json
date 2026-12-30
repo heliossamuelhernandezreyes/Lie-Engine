@@ -1,0 +1,123 @@
+{
+  "source_commit": "5530e71e3a416de18effbd6a033c3e68bf1825f4",
+  "prior_lab06_commit": "6ab77e8ad912caddd090593738c2812f8b7f48da",
+  "android_build": {
+    "signing_checks": [
+      "v2",
+      "v3"
+    ],
+    "aligned_page_kib": 16,
+    "abi": "arm64-v8a",
+    "release_key": false,
+    "requires_storage_permission": false,
+    "device_performance_measured": false
+  },
+  "automated_plan": {
+    "scene": "district",
+    "bricks": 10000,
+    "light_degrees": 59,
+    "files": [
+      "01-overview-1280x800.json",
+      "02-close-1280x800.json",
+      "03-close-640x400.json",
+      "04-overview-640x400.json",
+      "RESUMEN.txt",
+      "manifest.json"
+    ],
+    "order_per_trial": [
+      "auto",
+      "wall_s",
+      "pixel",
+      "pixel",
+      "wall_s",
+      "auto"
+    ],
+    "measured_frames": 960,
+    "warmup_frames": 288
+  },
+  "desktop_tests": {
+    "godot": "4.7.2",
+    "extracted_apk_assets_headless": "pass",
+    "data_checks": [
+      "ZIP readback",
+      "manifest digests",
+      "per-mode order, poses and counters",
+      "full standard plan on dummy renderer",
+      "abbreviated manual and endurance trials",
+      "restore prior controls",
+      "cancel",
+      "reload latest on restart",
+      "button start and stop"
+    ],
+    "camera_poses": 9600,
+    "tests_in_legacy_suite": 292,
+    "legacy_skips": 1,
+    "cpu_suites": [
+      12,
+      65,
+      247,
+      25
+    ]
+  },
+  "software_vulkan": {
+    "run": 52645103795,
+    "driver": "llvmpipe",
+    "steps": 4,
+    "warmup": 3,
+    "archive_validation": [
+      "automatic",
+      "single",
+      "endurance"
+    ],
+    "artifact_sha256": "0df14ce28429fcb64871f130704330a83231bfc41cce785ca2a2224dd19c56ea"
+  },
+  "android_emulator": {
+    "run": 52645103803,
+    "api": 35,
+    "abi": "x86_64",
+    "checks": [
+      "Godot bridge active",
+      "missing input rejected",
+      "Downloads file retrieved by adb",
+      "ZIP CRC and UTF-8 summary",
+      "active system share chooser",
+      "no GDScript errors"
+    ],
+    "caveat": "Standalone file-transfer probe logged GLES shader link failures on the emulator. It does not validate graphics. See separate Vulkan run."
+  },
+  "probe_setup_history": [
+    {
+      "run": 52519310987,
+      "issue": "javac boot class path did not include lambda support"
+    },
+    {
+      "run": 52519481179,
+      "issue": "probe project missing mobile texture import"
+    },
+    {
+      "run": 52519792908,
+      "issue": "probe project missing icon for shared export preset"
+    },
+    {
+      "run": 52520026913,
+      "issue": "SDK manager directory absent in runner PATH"
+    },
+    {
+      "run": 52520547825,
+      "issue": "inconsistent Android virtual device home"
+    },
+    {
+      "run": 52521498939,
+      "issue": "probe started, no sharing confirmation and unrelated logs obscured startup"
+    },
+    {
+      "run": 52644555168,
+      "issue": "Downloads and chooser succeeded in Android, but comparing JNI integer to bool raised a GDScript error. Probe also hit a GLES uniform limit."
+    }
+  ],
+  "limitations": [
+    "No physical phone benchmark yet.",
+    "The emulator uses a separate x86_64 Godot test app with the same transfer code.",
+    "No 15-minute performance or power conclusions."
+  ]
+}
