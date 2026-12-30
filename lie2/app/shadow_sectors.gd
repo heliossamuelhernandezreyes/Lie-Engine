@@ -19,15 +19,15 @@ func prepare(groups:Array) -> void:
         var panel:Dictionary=g.panel
         var source:MultiMesh=panel.proxies[0]
         if not tables.has(source):
-            tables[source]=make_table(source)
+            tables[source]=make_table(source,panel.placements)
         panel.sectors=tables[source]
 
-func make_table(source:MultiMesh) -> Array:
+func make_table(source:MultiMesh,placements:Array[Transform3D]) -> Array:
     var table:=[]
     table.resize(256)
     var cells:=PackedInt32Array()
     for i in source.instance_count:
-        var p:=source.get_instance_transform(i).origin
+        var p:=placements[i].origin
         # The stagger is smaller than the half-brick offset. No centre is
         # on the horizontal split or a course boundary.
         cells.append(1<<(int(p.x>0.0)*4+clampi(floori(p.y/(2.0*SY))+2,0,3)))
@@ -50,7 +50,7 @@ func make_table(source:MultiMesh) -> Array:
             mm.instance_count=indices.size()
             cached_instances+=indices.size()
             for i in indices.size():
-                mm.set_instance_transform(i,source.get_instance_transform(indices[i]))
+                mm.set_instance_transform(i,placements[indices[i]])
             ranges[key]=mm
         table[m]=ranges[key]
     return table

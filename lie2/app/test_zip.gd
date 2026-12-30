@@ -73,6 +73,7 @@ func run() -> void:
         root.get_texture().get_image().save_png(folder.path_join("inicio.png"))
     lab.ui.more(lab.METHODS.size()+3)
     check(lab.adaptive and lab.world.use_sectors and lab.world.coverage.active==40,"live sectors in broad view")
+    check(lab.world.coverage.cached_instances==6616,"same split on CPU and GPU")
     lab.command("route","close")
     check(lab.world.coverage.active<40 and lab.world.cropped,"preview crop")
     lab.command("light",-120)

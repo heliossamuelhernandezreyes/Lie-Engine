@@ -89,7 +89,7 @@ def analyze(r, manifest=None, photos=None):
     v6 = sectors or r['schema']=='lie2-lab/6'
     if sectors:
         check(r['plan']=='visibility' and r['target']==11 and r['sector_padding_m']==.35
-              and r['cache_transforms']==8184 and r['version']=='2.7.0-lab.8', 'Wrong sector setup')
+              and r['cache_transforms']==6616 and r['version']=='2.7.0-lab.8', 'Wrong sector setup')
     v5 = v6 or r['schema']=='lie2-lab/5'
     wall = v5 or r['schema']=='lie2-lab/4'
     photo = wall or r['schema']=='lie2-lab/3'

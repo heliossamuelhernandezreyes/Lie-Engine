@@ -75,7 +75,10 @@ static func rectangles(cells: Image, tier: int) -> Array[Rect2i]:
         previous=current
     return rects
 
-static func compile_casters(cells: Image, box: BoxMesh, step: Vector2, shift: float, y_bias: float) -> Array[MultiMesh]:
+static func compile_casters(cells: Image, box: BoxMesh, step: Vector2, shift: float, y_bias: float) -> Dictionary:
+    # Store the near transforms while creating each unique template. This
+    # avoids GPU readback and works even with Godot's dummy renderer.
+    var placements:Array[Transform3D]=[]
     var levels:Array[MultiMesh]=[]
     var center:=Vector2(cells.get_size())*0.5
     for tier in 3:
@@ -90,6 +93,9 @@ static func compile_casters(cells: Image, box: BoxMesh, step: Vector2, shift: fl
             if tier!=2:
                 xy.x+=shift if r.position.y%2 else -shift
             var scale_factor:=Vector3(1.0+(r.size.x-1)*step.x/box.size.x,1.0+(r.size.y-1)*step.y/box.size.y,1.0)
-            mm.set_instance_transform(i,Transform3D(Basis.from_scale(scale_factor),Vector3(xy.x,xy.y+y_bias,0)))
+            var pose:=Transform3D(Basis.from_scale(scale_factor),Vector3(xy.x,xy.y+y_bias,0))
+            mm.set_instance_transform(i,pose)
+            if tier==0:
+                placements.append(pose)
         levels.append(mm)
-    return levels
+    return {"proxies":levels,"placements":placements}

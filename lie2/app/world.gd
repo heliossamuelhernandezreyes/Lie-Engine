@@ -289,7 +289,8 @@ func build(index: int, reset_camera: bool=true) -> bool:
                             key_id+="1" if cells.get_pixel(col,row).r>0.0 else "0"
                     if not caster_templates.has(key_id):
                         caster_templates[key_id]=PixelLOD.compile_casters(cells,shadow_box,Vector2(DX,DY),shift,bank.extent.y*0.05)
-                    panel.proxies=caster_templates[key_id]
+                    panel.proxies=caster_templates[key_id].proxies
+                    panel.placements=caster_templates[key_id].placements
                     # All panels keep their original texture objects and table.
                     var original:ShaderMaterial=panel.mesh.surface_get_material(0)
                     var material:=ShaderMaterial.new()
