@@ -1,39 +1,86 @@
-# Lie Engine 2.6 · Lab 07
+# Lie Engine 2.7 · Lab 08
 
-El laboratorio mide cuánto trabajo se puede ahorrar cuando un ladrillo ocupa pocos píxeles en el visor. Usa Godot 4.7.2, Mobile y Vulkan. El APK de depuración para Android ARM64 usa el identificador `org.lieengine.radial.lab07` y la versión `2.6.0-lab.7` (20607). Se puede instalar junto con Lab 06. Se conservan el renderizador, los bancos y los umbrales de Lab 06.
+**¿Qué trabajo se puede omitir sin cambiar la imagen?** En Distrito, un muro fuera del encuadre aún puede proyectar una sombra sobre el suelo o sobre otra pared. Lab 08 compara la selección por píxeles de Lab 07 con un recorte que también considera la dirección de la luz. Conserva los bancos de captura, el material de las caras, el relieve y los umbrales de LOD.
 
-## Obtener un único archivo desde el teléfono
+El APK de depuración usa Godot 4.7.2, Mobile y Vulkan para Android ARM64. Su identificador es `org.lieengine.radial.lab08`, versión `2.7.0-lab.8` (20708). Admite instalación en paralelo con Lab 07. La aplicación abre con el ajuste de Lab 07. Se prueba el nuevo recorte desde **Prueba + ZIP** o **Más pruebas > Meta 60 FPS**.
 
-1. Toca **Prueba + ZIP** en el panel derecho. La app configura la escena, los modos, la luz y las resoluciones.
-2. Mantén la app en primer plano hasta ver **4 de 4 recorridos completos**. **Detener**, salir durante la toma o redimensionar la ventana cancela el ensayo y conserva el último archivo completo.
-3. Adjunta el archivo `LIE-07-Auto-…zip` desde **Descargas** o pulsa **Compartir ZIP** y elige la app de destino. En Android 10 o posterior, Lie intenta guardar en Descargas y comprueba el contenido antes de publicarlo. Si falla, usa **Guardar en…** y elige una carpeta en el selector del sistema. **Último ZIP** recupera la copia interna al volver a abrir la aplicación.
+## Recoger una medición en el teléfono
 
-El ZIP contiene un resumen legible, cuatro informes de medición y un índice con tamaños y sumas SHA-256. Incluye modelo de dispositivo, sistema, GPU, hora local, configuración y mediciones. La aplicación no pide permisos de almacenamiento ni envía datos automáticamente. El usuario decide si comparte el archivo. No hace falta usar el portapapeles, abrir JSON ni extraer el ZIP.
+1. Toca **Prueba + ZIP**. La aplicación elige Distrito, 10 000 ladrillos, luz a 59° y tres tamaños de render.
+2. Mantén la aplicación abierta hasta ver **6 de 6 recorridos completos**. Las sombras desaparecen en dos pasadas de control de cada recorrido. Puedes cancelar con **Detener**. Perder el foco o cambiar el tamaño de la ventana también cancela la prueba. El último archivo completo se conserva.
+3. Adjunta el archivo `LIE-08-Auto-…zip` desde **Descargas** o usa **Compartir ZIP**. Si Android no acepta la copia directa, toca **Guardar en…**. **Último ZIP** recupera el archivo interno. No hace falta copiar texto, extraer el ZIP ni abrir un JSON.
 
-| Paso | Recorrido | Render |
-| --- | --- | --- |
+El archivo contiene un resumen de lectura directa, seis informes y un índice con tamaños y sumas SHA-256. Incluye modelo del equipo, sistema, GPU, hora local y mediciones. La app comprueba el contenido antes de ofrecerlo, no solicita permisos de almacenamiento y no lo envía automáticamente.
+
+| Paso | Cámara | Resolución fija |
+| ---: | --- | ---: |
 | 1 | General | 1280 × 800 |
 | 2 | Cerca | 1280 × 800 |
-| 3 | Cerca | 640 × 400 |
-| 4 | General | 640 × 400 |
+| 3 | Cerca | 960 × 600 |
+| 4 | General | 960 × 600 |
+| 5 | General | 640 × 400 |
+| 6 | Cerca | 640 × 400 |
 
-La serie fija **Distrito**, 10 000 ladrillos y luz a **59°**. En cada recorrido se reproduce la misma secuencia de cámara en los seis tramos de **Probar LOD**. Son 960 cuadros medidos y 288 de preparación en total. Cada archivo conserva la resolución interna, el tamaño del visor y el de la pantalla. Al final se restablecen la vista y los ajustes anteriores. El ZIP automático es independiente del último resultado manual.
+Cada ruta tiene seis bloques. El orden es **LOD píxel, sectores, sin sombra, sin sombra, sectores, LOD píxel**. Cada bloque incluye 12 cuadros de preparación y 40 de medición. Son 432 de preparación y 1440 medidos en total. Los bloques comparten cámara, iluminación, niveles de detalle y caché. El par sin sombras cuantifica el costo residual del cuadro y cambia intencionadamente la imagen. Para valorar el recorte compara directamente los dos primeros métodos en cada sentido del orden.
+
+- `shadow_budget` mide los triángulos de sombra que asignaría el LOD anterior. `candidate_triangles` y `active_walls` indican lo que queda después de elegir sectores y antes del descarte de Godot.
+- `shadow_primitives` y `shadow_calls` son contadores del visor después del descarte. El suelo también interviene. No confundas el presupuesto inicial con el trabajo que se ahorra en la GPU.
+- `selector_us` mide el tiempo del código de selección. El tiempo de CPU del visor tiene otro alcance. Para decidir conviene revisar el tiempo total de cuadro, su p95, el número de cuadros de más de 25 ms y la mediana de GPU. Si los contadores se reducen pero aumenta el tiempo total, no conviene activar la técnica en esa situación.
+- El ZIP automático está separado de la última medición manual. **Probar LOD** y **Test 15 min** conservan las comparaciones de Lab 07 y pausan el modo dinámico mientras miden.
+
+## Qué conserva la selección
+
+[Godot agrupa las instancias de un MultiMesh](https://docs.godotengine.org/en/stable/classes/class_multimesh.html). Una pared cercana puede enviar todos los ladrillos al mapa de sombras aunque solo una franja pueda influir en pantalla. Lab 08 mantiene el mismo prisma visible. Para la luz, el nivel fino se divide en dos columnas de cinco ladrillos y cuatro bandas de siete hiladas. Se conservan puertas y ventanas. Los niveles de fila y fachada solo permiten retirar paredes completas.
+
+Para determinar si una parte de un muro puede proyectar sombra sobre una superficie visible, el laboratorio toma el volumen de cámara y lo extiende en dirección contraria a la luz hasta la altura de la parte evaluada. Para un punto `p`, el rayo es `p + t * caída`, con componente vertical de caída igual a -1 y `0 ≤ t ≤ p.y`. La cota usa el suelo horizontal a altura cero. Se eliminan los límites de `t` con los seis planos de cámara y se añade un margen de 35 cm. El filtro admite casos de más por precaución. No considera superficies bajo ese suelo, otras luces ni reflejos.
+
+Los sectores supervivientes se incluyen en el rectángulo común más pequeño, con un solo MultiMesh por pared. Las máscaras comparten 6616 transformaciones adicionales, unos 310 KiB de datos de transformación de 12 flotantes sin contar recursos, referencias y copias del controlador. Los tres diseños del distrito guardan también las 744 posiciones originales de nivel fino. La caché se crea al primer uso y permanece disponible para todas las variantes. En vistas centrales a 10 m o más del objetivo, con el foco a un metro o menos del origen, el motor conserva el LOD de referencia y omite la búsqueda por sectores. El distrito completo no mostró reducción de triángulos.
+
+## Resultados y límites de Lab 08
+
+Se probaron 108 encuadres con el renderizador Mobile en [Vulkan por software en Linux](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52653360496). Son 60 tomas de cerca con luz a 59°, 24 generales y otras 24 de cerca con luz a -120°, 0° o 165°. Se compararon todos los bytes del color del visor a la misma resolución después de estabilizar cada modo. En las 108 tomas el recorte por sectores conservó la imagen. Al descartar cualquier muro fuera del volumen de cámara cambiaron 69 imágenes. En el primer caso cambiaron 1325 de 1 024 000 píxeles. La prueba exige igualdad exacta, aunque la diferencia pueda ser pequeña a simple vista.
+
+| Cámara a 59° | Muestras | Triángulos de sombra con LOD | Con sectores | Reducción media |
+| --- | ---: | ---: | ---: | ---: |
+| Cerca, 1280 × 800 | 40 | 77 531.6 | 36 048.5 | 53.5 % |
+| Cerca, 960 × 600 | 10 | 73 941.2 | 36 317.6 | 50.9 % |
+| Cerca, 640 × 400 | 10 | 68 274.8 | 35 321.6 | 48.3 % |
+| General, tres resoluciones | 24 | Igual | Igual | 0 % |
+
+La comparación de 1280 usa el recorrido completo. Las de 960 y 640 usan una de cada cuatro posiciones. No se puede atribuir toda diferencia entre filas a la resolución. En las 40 vistas cercanas a 1280, las llamadas del pase de sombras bajaron de 27.025 a 16.825 por cuadro. La geometría visible no cambió. Falta medir el efecto en FPS, CPU y GPU físicos. No se ha probado el APK de Lab 08 en un teléfono real.
+
+- [Datos por posición](evidence/lab08/visibility.json), [registro de verificación](evidence/lab08/verification.json), [identidad del paquete](evidence/lab08/android-build.json).
+- Una [prueba geométrica independiente](evidence/lab08/receiver_test.gd) usó los recursos compilados del APK. Comprueba los rayos desde los ocho vértices de cada caja fina descartada usando los seis planos originales y el límite del suelo. En 32 vistas, ninguno de los [1 867 176 rayos](evidence/lab08/receivers.json) alcanzó el volumen visible. Muestrear vértices no demuestra cobertura exacta para todas las superficies ni para todos los filtros de sombra.
+- La [primera prueba](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52651335378) comparó el control de cámara solo en 54 de 108 vistas. Hubo cambios en 42. En la [segunda ejecución](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52652529366) falló el analizador del ZIP. Esperaba 8184 transformaciones a partir de un controlador sin pantalla que devolvía datos distintos al leer instancias. Vulkan usó 6616. Ahora se conservan las posiciones originales en CPU durante la construcción. La prueba sin pantalla y la gráfica usan el mismo conjunto de transformaciones.
+
+### Modo interactivo opcional
+
+**Más pruebas > Meta 60 FPS** adapta la resolución al tamaño del visor, con pasos de 640, 960 y 1280 de ancho. Si el visor es menor se mantiene el ajuste de pantalla. En Distrito con LOD por píxeles activa también los sectores. Elegir **Pantalla** o una resolución fija desactiva el modo. La meta de 60 es un objetivo, no una predicción de la velocidad del equipo.
+
+La política observa intervalos de 24 cuadros. Pide dos ventanas con retrasos repetidos y presión de GPU, o sin un temporizador fiable, antes de bajar un escalón. Exige cinco ventanas estables y holgura de GPU estimada al nuevo tamaño para subir. Espera 72 cuadros después de cada cambio. Las pausas y los cuadros por encima de 200 ms reinician el contador. Los ensayos mantienen fijo el render y restauran la vista previa al salir. Se probaron las reglas con intervalos sintéticos y cambios de estado, aún sin resultados de estabilidad en Android.
+
+### Qué queda por investigar
+
+El código de [paredes](app/wall_trace.gdshaderinc) atraviesa celdas y el [material](app/trace.gdshaderinc) puede descartar fragmentos o escribir su profundidad final. Así, el costo de la superficie visible sigue siendo una hipótesis independiente del de sus sombras. Si la pasada sin sombras sigue lejos de 16.67 ms por cuadro, conviene medir ese recorrido antes de subdividir más los muros. Si la CPU domina el p95, conviene probar una selección menos frecuente y volver a comparar imágenes al mover la cámara.
+
+El siguiente ensayo de [oclusión](https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html) debe mantener puertas, ventanas y juntas abiertas. Una pared sólida usada como oclusor podría borrar objetos visibles por esos huecos. El experimento actual no implementa oclusión completa por píxel ni demuestra un ahorro de batería.
+
 
 ## Mediciones opcionales
 
-**Test 15 min** repite el recorrido de LOD píxel cada 20 segundos y resume los resultados por minuto. Se ejecuta por separado. Para esta y otras pruebas individuales, toca **Guardar ZIP** al terminar o abre **Resultados** y toca **Guardar ZIP**. El archivo se llama `LIE-07-Manual-…zip`. El menú **Más pruebas** conserva las combinaciones y la comparación de las cuatro escenas. **Pantalla** ajusta la resolución al visor. Un dedo gira la cámara, dos dedos acercan y desplazan, y un doble toque restablece el encuadre. **Mi vista** fija la cámara.
+**Test 15 min** repite el recorrido de LOD píxel cada 20 segundos y resume los resultados por minuto. Se ejecuta por separado. Para esta y otras pruebas individuales, toca **Guardar ZIP** al terminar o abre **Resultados** y toca **Guardar ZIP**. El archivo se llama `LIE-08-Manual-…zip`. El menú **Más pruebas** conserva las combinaciones y la comparación de las cuatro escenas. **Pantalla** ajusta la resolución al visor. Un dedo gira la cámara, dos dedos acercan y desplazan, y un doble toque restablece el encuadre. **Mi vista** fija la cámara.
 
 **Probar LOD** ejecuta Auto → P + S → LOD píxel → LOD píxel → P + S → Auto. Cada tramo utiliza la misma cámara con 12 cuadros de preparación y 40 medidos. P + S combina paredes con sombra simple por pieza y permite aislar el aporte de Lab 06. El porcentaje de la pantalla compara la mediana de GPU con Auto. Para comparar con P + S, mira directamente los milisegundos de ambas filas, el p95 del cuadro y los cuadros de más de 25 ms. Repite en condiciones similares de brillo, carga y temperatura inicial.
 
 El ensayo continuo usa tiempo de reloj, con histogramas de 0.1 ms y memoria de tamaño fijo. Cuenta intervalos entre cuadros completos y guarda el tiempo del visor por separado cuando existe. Los valores RD corresponden a la memoria que informa el dispositivo de renderizado. La app no lee temperatura, consumo de batería ni memoria total del proceso. Una caída de FPS por sí sola no identifica la causa.
 
-## Verificación de Lab 07
+## Archivo de pruebas de Lab 07
 
 El [registro de compilación](evidence/lab07/android-build.json) identifica el APK de prueba y el adaptador de Android. Se comprobaron firma v2 y v3, alineación de 16 KiB, arquitectura, permisos, atribución, 52 archivos de los bancos y mapa de límites. Se extrajeron los recursos compilados del instalador para repetir la serie completa sin pantalla, cancelar, reabrir y analizar los ZIP. El [registro de pruebas](evidence/lab07/verification.json) conserva los resultados, límites y fallos de puesta en marcha.
 
 La [prueba de transferencia](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52645103803) instaló en Android 15 emulado una app de prueba x86_64 con el mismo adaptador de Descargas. Se comprobó el rechazo de un archivo inexistente, la aparición del selector de destino para compartir, la descarga del ZIP desde la carpeta pública y la lectura correcta del resumen. No se seleccionó un destinatario. El emulador registró errores de shaders de OpenGL ES en esa app auxiliar. Esta comprobación cubre la transferencia de archivos.
 
-La [prueba gráfica](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52645103795) usó Godot Mobile con Vulkan por software en Linux. Se validaron la serie automática abreviada, una individual y dos intervalos breves del modo de resistencia. Las imágenes de la ventana de compartir solo comprueban el diseño. Quedan pendientes el APK ARM64 en un teléfono físico, el selector alternativo de archivos en ese equipo y las mediciones de rendimiento y estabilidad en la GPU móvil.
+La [prueba gráfica](https://github.com/heliossamuelhernandezreyes/Lie-Engine/actions/runs/52645103795) usó Godot Mobile con Vulkan por software en Linux. Se validaron la serie automática abreviada, una individual y dos intervalos breves del modo de resistencia. Las imágenes de la ventana de compartir solo comprueban el diseño. Esa ejecución solo cubrió Linux y no midió la GPU de un teléfono.
 
 ## Qué adapta el motor
 
@@ -80,8 +127,8 @@ También puedes recuperar solo los bancos y la atribución del APK de esta entre
 
 ~~~bash
 set -e
-apk="/ruta/Lie-Engine-2.6-Lab-07.apk"
-expected=$(python3 -c 'import json; print(json.load(open("lie2/evidence/lab07/android-build.json"))["sha256"])')
+apk="/ruta/Lie-Engine-2.7-Lab-08.apk"
+expected=$(python3 -c 'import json; print(json.load(open("lie2/evidence/lab08/android-build.json"))["sha256"])')
 printf '%s  %s\n' "$expected" "$apk" | sha256sum -c -
 work=$(mktemp -d)
 cp -R lie2/app "$work/lab"
@@ -98,6 +145,8 @@ mkdir -p "$work/evidence"
 export LIE2_EVIDENCE="$work/evidence"
 export XDG_DATA_HOME="$work/datos"
 "$GODOT" --headless --path "$work/lab" --script res://test_zip.gd
+"$GODOT" --headless --path "$work/lab" --script "$PWD/lie2/evidence/lab08/receiver_test.gd"
+"$GODOT" --resolution 2240x1260 --path "$work/lab" --rendering-driver vulkan --rendering-method mobile --audio-driver Dummy --script res://test_visibility.gd
 for f in "$work/evidence"/{automatic,single,endurance}.zip; do
     python3 lie2/tools/analyze.py "$f" --manifest "$work/lab/bank/capture.json" --photos "$work/lab/photo/photo.json"
 done
@@ -228,12 +277,12 @@ Combinar 8 recorre Auto, P, P+S, S, S+R, P+S+R, P+R y R. Después repite la seri
 - `camera` conserva giro, inclinación, distancia y las tres coordenadas del punto de enfoque por cuadro. `logical_triangles` registra la geometría asignada. Los campos `visible_primitives`, `shadow_primitives`, `visible_calls` y `shadow_calls` proceden directamente de los contadores del visor. Pueden incluir otras superficies y reflejar cuadros anteriores.
 - `memory_before` y `memory_after` registran en bytes la memoria estática de Godot y las asignaciones del dispositivo gráfico. La caché es compartida. `original_loaded` indica si el usuario ya cargó el escaneo de referencia. Estos datos no permiten atribuir memoria a cada método ni medir PSS, temperatura o potencia.
 
-El analizador admite los informes de Lab 01 a Lab 07 y los archivos ZIP de Lab 07. Lee cada entrada en memoria, comprueba el índice y los informes sin extraer archivos al disco y verifica el orden de la serie automática. El contenedor usa `lie2-zip/1` y conserva informes `lie2-lab/6`. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
+El analizador admite los informes de Lab 01 a Lab 08 y los archivos ZIP de Lab 07 y 08. Lee cada entrada en memoria, comprueba el índice y los informes sin extraer archivos al disco y verifica el orden de la serie automática. El contenedor usa `lie2-zip/1` y conserva informes `lie2-lab/6` para las pruebas manuales y `lie2-lab/7` para la serie automática de visibilidad. Recalcula las estadísticas y verifica el orden, la cámara, el presupuesto y la integridad del informe según la versión. En Lab 05, plan identifica la serie, orders fija el orden por escena y relief identifica el mapa de límites. Las letras s y r en el sufijo del modo indican sombra simple y relieve selectivo.
 
 Desde la raíz del repositorio, verifica un informe del teléfono con Python 3.
 
 ```bash
-python3 lie2/tools/analyze.py /ruta/LIE-07-Auto-*.zip  # un ZIP por invocación
+python3 lie2/tools/analyze.py /ruta/LIE-08-Auto-*.zip  # un ZIP por invocación
 python3 lie2/tools/analyze.py /ruta/informe.json
 ```
 
@@ -289,7 +338,7 @@ Usa plantillas oficiales 4.7.2, Java 21, Android SDK con platform-tools, platfor
 
 ```bash
 keytool -genkeypair -keystore "$work/lab.keystore" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Lie Engine 2 Laboratory,O=Lie,C=MX'
-python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.6-Lab-07.apk"
+python lie2/tools/android.py --stage "$work/lab" --godot "$GODOT" --sdk "$ANDROID_HOME" --keystore "$work/lab.keystore" --output "$work/out/Lie-Engine-2.7-Lab-08.apk"
 ```
 
 El exportador alinea el paquete, verifica la firma y comprueba la identidad de la aplicación, arquitectura, permisos, atribución y 52 binarios de los dos bancos, además del mapa de límites. La firma se genera localmente y cambia si cambia la llave.
